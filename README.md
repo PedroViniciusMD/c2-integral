@@ -2,6 +2,8 @@
 
 Calculadora de integrais em Python com interface gráfica. O projeto recebe uma expressão matemática em função de `x`, calcula sua integral com SymPy e apresenta o resultado e o gráfico da função informada.
 
+**Versão atual:** 0.1.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
+
 ## 1. Objetivo e funcionalidades
 
 O projeto tem finalidade acadêmica: facilitar a experimentação com integrais definidas e indefinidas por meio de entradas próximas da escrita matemática habitual.
@@ -12,10 +14,27 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 - Desenha a função original e, nas integrais definidas, destaca a região entre os limites.
 - Informa erros de entrada, de domínio e de integrais não resolvidas simbolicamente.
 
+## 2. Download
+
+O aplicativo pronto para uso está na página da [release v0.1.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0). Não é preciso instalar Python.
+
+| Sistema | Arquivo |
+|---|---|
+| macOS (Apple Silicon) | `calculadora-integrais-v0.1.0-macos-arm64.zip` |
+| Windows | `calculadora-integrais-v0.1.0-windows.zip` (quando disponível) |
+
+Baixe o arquivo do seu sistema, descompacte e abra o aplicativo. A primeira abertura pode levar alguns segundos a mais.
+
+O aplicativo não é assinado digitalmente, então o sistema pode exibir um aviso na primeira abertura:
+
+- **macOS:** clique com o botão direito no app → **Abrir** → **Abrir**. Em versões recentes, pode ser preciso ir em **Ajustes do Sistema → Privacidade e Segurança** e clicar em **Abrir Mesmo Assim**.
+- **Windows:** em "O Windows protegeu o computador", clique em **Mais informações** → **Executar assim mesmo**.
+
+Para rodar a partir do código-fonte, siga as seções abaixo.
 
 ## 3. Pré-requisitos
 
-- Python 3.14. e um ambiente capaz de abrir janelas gráficas Tkinter.
+- Python 3.14 e um ambiente capaz de abrir janelas gráficas Tkinter.
 
 ## 4. Instalação e ambiente virtual
 
@@ -102,6 +121,7 @@ Os mesmos formatos de números e constantes podem ser usados nos campos de limit
 - Uma expressão vazia ou malformada gera erro. O cálculo simbólico também pode não encontrar uma antiderivada ou um resultado definido para certas expressões.
 - Integrais definidas em trechos comprovadamente fora do domínio real são rejeitadas. Singularidades integráveis podem ser calculadas; integrais divergentes são rejeitadas.
 - Os limites de uma integral definida devem ser números reais e finitos. Para a faixa de visualização da integral indefinida, também é necessário que o extremo esquerdo seja menor que o direito.
+- Cálculos pesados podem demorar e ainda não podem ser cancelados.
 
 
 ## Testes automatizados
