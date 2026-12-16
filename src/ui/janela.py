@@ -85,7 +85,7 @@ class _Despachante:
                 except (ValueError, TypeError) as excecao:
                     resposta = None
                     erro = (str(excecao), getattr(excecao, "campo_entrada", None))
-                except Exception:
+                except Exception:  # noqa: BLE001 - o worker não pode morrer
                     resposta = None
                     erro = (None, None)
                 self.respostas.put((tipo, identificador, resposta, erro))
@@ -102,7 +102,7 @@ def _calcular_tarefa(tipo, expressao, inferior, superior):
     texto = texto_para_copia(resultado)
     try:
         formula = mathtext_resultado(resultado)
-    except Exception:
+    except Exception:  # noqa: BLE001 - sem fórmula, fica só o texto
         formula = None
     return resultado, texto, formula
 
@@ -455,7 +455,7 @@ def criar_janela(raiz):
                             visualizacao = _renderizar_resultado(
                                 area_resultado, formula
                             )
-                        except Exception:
+                        except Exception:  # noqa: BLE001, S110 - fica só o texto
                             pass
                     atualizar_grafico()
             else:
@@ -473,7 +473,7 @@ def criar_janela(raiz):
                         widget = _incorporar_grafico(area_grafico, figura)
                         figura_grafico = figura
                         widget_grafico = widget
-                    except Exception:
+                    except Exception:  # noqa: BLE001 - erro exibido na tela
                         if figura is not None:
                             figura.clear()
                         erro_faixa.config(text="Não foi possível mostrar o gráfico.")
@@ -487,7 +487,7 @@ def criar_janela(raiz):
         try:
             raiz.clipboard_clear()
             raiz.clipboard_append(texto_copia)
-        except Exception:
+        except Exception:  # noqa: BLE001 - erro exibido na tela
             mensagem_geral.config(text="Não foi possível copiar o resultado.")
 
     def alternar_tipo():

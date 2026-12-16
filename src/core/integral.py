@@ -1,3 +1,5 @@
+from itertools import pairwise
+
 import sympy as sp
 from sympy.calculus.util import singularities
 
@@ -23,7 +25,7 @@ def calcular_integral_definida(expressao, limite_inferior, limite_superior):
 
     limites = [inferior, *sorted(pontos - {inferior, superior}), superior]
     resultado = sp.Integer(0)
-    for inicio, fim in zip(limites, limites[1:]):
+    for inicio, fim in pairwise(limites):
         trecho = sp.integrate(expressao, (x, inicio, fim))
         if trecho.has(sp.Integral):
             raise ValueError("Integral não resolvida pelo cálculo simbólico.")

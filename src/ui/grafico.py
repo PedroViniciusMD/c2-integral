@@ -60,11 +60,11 @@ def _intervalos_continuos(expressao, esquerda, direita):
     analise_completa = True
     try:
         dominio = continuous_domain(expressao, x, faixa)
-    except Exception:
+    except Exception:  # noqa: BLE001 - qualquer falha do SymPy limita a análise
         analise_completa = False
     try:
         dominio -= singularities(expressao, x).intersect(faixa)
-    except Exception:
+    except Exception:  # noqa: BLE001 - qualquer falha do SymPy limita a análise
         analise_completa = False
     if dominio is sp.EmptySet:
         return [], analise_completa

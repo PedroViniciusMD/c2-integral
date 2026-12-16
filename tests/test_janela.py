@@ -253,7 +253,7 @@ class DespachanteFalso:
         except (ValueError, TypeError) as excecao:
             resposta = None
             erro = (str(excecao), getattr(excecao, "campo_entrada", None))
-        except Exception:
+        except Exception:  # noqa: BLE001 - reproduz o worker da janela
             resposta = None
             erro = (None, None)
         self.respostas.put((tipo, identificador, resposta, erro))

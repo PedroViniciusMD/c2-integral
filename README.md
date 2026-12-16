@@ -18,10 +18,10 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 
 O aplicativo pronto para uso está na página da [release v0.1.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0). Não é preciso instalar Python.
 
-| Sistema | Arquivo |
-|---|---|
-| macOS (Apple Silicon) | `calculadora-integrais-v0.1.0-macos-arm64.zip` |
-| Windows | `calculadora-integrais-v0.1.0-windows.zip` (quando disponível) |
+| Sistema | Arquivo                                                  |
+|---|-------------------------------------------------------- |
+| macOS (Apple Silicon) | `calculadora-integrais-v0.1.0-macos-arm64.zip`           |
+| Windows | `calculadora-integrais-v0.1.0-windows.zip` (Futuramente) |
 
 Baixe o arquivo do seu sistema, descompacte e abra o aplicativo. A primeira abertura pode levar alguns segundos a mais.
 

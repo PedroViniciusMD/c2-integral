@@ -62,9 +62,11 @@ def validar_dominio_real(expressao, limite_inferior, limite_superior):
         pontos_reais = sp.solveset(parte_imaginaria, variavel_real, intervalo)
     except NotImplementedError:
         pontos_reais = None
-    if pontos_reais is not None:
-        if (intervalo - pontos_reais - singularidades).is_empty is False:
-            raise ValueError("A expressão está fora do domínio real no intervalo.")
+    if (
+        pontos_reais is not None
+        and (intervalo - pontos_reais - singularidades).is_empty is False
+    ):
+        raise ValueError("A expressão está fora do domínio real no intervalo.")
 
     try:
         dominio = continuous_domain(expressao, x, intervalo)
