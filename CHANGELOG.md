@@ -1,0 +1,37 @@
+# Histórico de versões
+
+Todas as mudanças relevantes do projeto são registradas aqui.
+
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/): `MAIOR.MENOR.CORREÇÃO`. Enquanto a versão começar com `0.`, a interface e o comportamento ainda podem mudar entre versões menores.
+
+## [Não lançado]
+
+_Nada por enquanto._
+
+## [0.1.0] - 2026-12-16
+
+Primeira versão pública da Calculadora de Integrais.
+
+### Adicionado
+
+- Interface gráfica em Tkinter com seleção entre integral **indefinida** e **definida**.
+- Cálculo simbólico de integrais indefinidas com SymPy, exibindo a constante `+ C`.
+- Cálculo de integrais definidas com limites reais e finitos, mantendo o sinal quando os limites são invertidos.
+- Tratamento de singularidades integráveis (por exemplo, `1/raiz(x)` de `0` a `1`) e rejeição de integrais divergentes.
+- Validação de domínio real na integral definida: intervalos com trechos comprovadamente fora dos reais são rejeitados.
+- Entrada em notação próxima da escrita em português: `sen`, `tg`, `ln`, `raiz`, `^`, multiplicação implícita (`2x`). Os nomes em inglês (`sin`, `tan`, `log`, `sqrt`) e `log10` também são aceitos.
+- Constantes `pi` e `e` aceitas na expressão e nos limites.
+- Resultado em texto, botão **Copiar** e fórmula formatada (LaTeX via Matplotlib).
+- Gráfico da função com faixa de `x` ajustável na integral indefinida e região sombreada entre os limites na definida (azul acima do eixo, laranja abaixo).
+- Mensagens de erro exibidas junto ao campo que causou o problema.
+- Cálculos e gráficos executados fora da thread da interface, para a janela não travar.
+- Suíte de 185 testes automatizados com pytest.
+
+### Limitações conhecidas
+
+- A única variável aceita é `x`.
+- Algumas integrais não têm solução simbólica e são informadas como "não resolvidas".
+- Cálculos pesados podem demorar e ainda não podem ser cancelados.
+
+[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0
