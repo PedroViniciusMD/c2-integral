@@ -1,3 +1,4 @@
+import re
 from tokenize import TokenError
 
 import sympy as sp
@@ -28,16 +29,29 @@ transformacoes = standard_transformations + (
 )
 
 
+# Nomes em português trocados pelos do SymPy. O nome só é trocado quando não
+# faz parte de outra palavra; um número antes dele é aceito (ex.: "2sen(x)").
+nomes_em_portugues = {
+    "raiz": "sqrt",
+    "sen": "sin",
+    "tg": "tan",
+    "ln": "log",
+}
+
+_padroes_portugues = [
+    (re.compile(rf"(?<![a-z_]){nome}(?![a-z0-9_])"), traducao)
+    for nome, traducao in nomes_em_portugues.items()
+]
+
+
 def normalizar_expressao(expressao: str) -> str:
     expressao = expressao.replace("\xa0", " ")
     expressao = expressao.strip()
     expressao = expressao.lower()
 
     expressao = expressao.replace("ˆ", "^")
-    expressao = expressao.replace("raiz", "sqrt")
-    expressao = expressao.replace("sen", "sin")
-    expressao = expressao.replace("tg", "tan")
-    expressao = expressao.replace("ln", "log")
+    for padrao, traducao in _padroes_portugues:
+        expressao = padrao.sub(traducao, expressao)
 
     return expressao
 
