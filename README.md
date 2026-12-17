@@ -34,7 +34,7 @@ Para rodar a partir do código-fonte, siga as seções abaixo.
 
 ## 3. Pré-requisitos
 
-- Python 3.14 e um ambiente capaz de abrir janelas gráficas Tkinter.
+- Python 3.12 ou mais recente e um ambiente capaz de abrir janelas gráficas Tkinter.
 
 ## 4. Instalação e ambiente virtual
 
@@ -55,10 +55,6 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
-
-O arquivo `requirements.txt` instala **SymPy, NumPy e Matplotlib**, usados pela aplicação, e **pytest**, usado nos testes. Tkinter é fornecido pela instalação de Python ou pelo sistema operacional.
-
-Para sair do ambiente virtual depois de usar o projeto, execute `deactivate`.
 
 ## 5. Como executar a interface gráfica
 

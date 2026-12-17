@@ -1,4 +1,5 @@
-sympy
-numpy
-matplotlib
-pytest
+sympy==1.14.0
+numpy==2.5.5
+matplotlib==3.11.2
+pytest==9.2.0
+ruff==0.17.0
