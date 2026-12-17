@@ -129,6 +129,21 @@ def test_erro_geral_da_integral_nao_aponta_campo():
     assert not hasattr(erro.value, "campo_entrada")
 
 
+@pytest.mark.parametrize(
+    ("expressao", "inferior", "superior", "campo"),
+    [
+        ('__import__("os").getcwd()', "0", "1", "expressao"),
+        ("x", 'open("arquivo")', "1", "limite_inferior"),
+        ("x", "0", "lambda", "limite_superior"),
+    ],
+)
+def test_entrada_com_codigo_indica_campo(expressao, inferior, superior, campo):
+    with pytest.raises(ValueError, match="não permitido|não reconhecido") as erro:
+        processar_integral_definida(expressao, inferior, superior)
+
+    assert erro.value.campo_entrada == campo
+
+
 def test_erro_de_expressao_indefinida_indica_campo():
     with pytest.raises(ValueError, match="Expressão matemática inválida") as erro:
         processar_integral_indefinida("x^^2")
