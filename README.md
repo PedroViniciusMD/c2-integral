@@ -133,3 +133,7 @@ python -m pytest -v
 ```
 
 Os testes ficam em `tests/` e cobrem a interpretação das entradas, os cálculos, as validações feitas pelo fluxo da interface, a janela e os gráficos. O comando também pode ser executado como `python3 -m pytest -v` quando `python3` aponta para o ambiente desejado.
+
+## Licença
+
+Este projeto é distribuído sob a licença MIT. [`LICENSE`](LICENSE)

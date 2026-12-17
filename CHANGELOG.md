@@ -6,7 +6,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
-_Nada por enquanto._
+### Adicionado
+
+- Arquivo `LICENSE` com a licença MIT.
 
 ## [0.1.0] - 2026-12-16
 
