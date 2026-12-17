@@ -1,9 +1,11 @@
 import pytest
 import sympy as sp
 
+from src.core import parser
 from src.core.parser import (
     normalizar_expressao,
     parse_expressao,
+    parse_limite,
 )
 
 x = sp.Symbol("x")
@@ -32,6 +34,24 @@ def test_normalizar_ln():
 
 def test_normalizar_maiusculas():
     assert normalizar_expressao("SEN(X)") == "sin(x)"
+
+
+def test_normalizar_nome_depois_de_numero():
+    assert normalizar_expressao("2sen(x) + 3ln(x)") == "2sin(x) + 3log(x)"
+
+
+@pytest.mark.parametrize(
+    "entrada",
+    ["sensor(x)", "seno(x)", "xsen(x)", "tgh(x)", "atg(x)", "lnx", "raizes(x)"],
+)
+def test_normalizar_nao_troca_trecho_dentro_de_outro_nome(entrada):
+    assert normalizar_expressao(entrada) == entrada
+
+
+def test_normalizar_nao_corrompe_nomes_em_ingles():
+    entrada = "sin(x) + tan(x) + log(x) + sqrt(x)"
+
+    assert normalizar_expressao(entrada) == entrada
 
 
 # Parse -------------------------------------
@@ -159,3 +179,115 @@ def test_expressao_invalida():
 def test_parenteses_incompletos():
     with pytest.raises(ValueError):
         parse_expressao("(x + 2")
+
+
+# Segurança ----------------------------------
+entradas_maliciosas = [
+    '__import__("os").getcwd()',
+    "__import__('os').system('echo invadido')",
+    "_",
+    "x._",
+    '"x"',
+    "'x'",
+    "[x]",
+    "{x}",
+    "x; x",
+    "lambda: x",
+    "lambda",
+    "x.subs(x, 1)",
+    "(1).real",
+    "exit()",
+    "eval(x)",
+    "open(x)",
+    "x == x",
+    "x // 2",
+    "x % 2",
+    "x @ x",
+    "x \\ 2",
+]
+
+
+@pytest.mark.parametrize("entrada", entradas_maliciosas)
+def test_expressao_rejeita_entrada_que_executaria_codigo(entrada):
+    with pytest.raises(ValueError, match="^Expressão matemática inválida."):
+        parse_expressao(entrada)
+
+
+@pytest.mark.parametrize("entrada", entradas_maliciosas)
+def test_limite_rejeita_entrada_que_executaria_codigo(entrada):
+    with pytest.raises(ValueError, match="^Limite inválido."):
+        parse_limite(entrada)
+
+
+@pytest.mark.parametrize("entrada", entradas_maliciosas)
+def test_entrada_maliciosa_nao_chega_ao_parse_expr(entrada, monkeypatch):
+    def parse_expr_proibido(*args, **kwargs):
+        raise AssertionError("parse_expr não deveria ser chamado")
+
+    monkeypatch.setattr(parser, "parse_expr", parse_expr_proibido)
+
+    with pytest.raises(ValueError):
+        parse_expressao(entrada)
+    with pytest.raises(ValueError):
+        parse_limite(entrada)
+
+
+def test_mensagem_indica_caractere_proibido():
+    with pytest.raises(ValueError) as erro:
+        parse_expressao('__import__("os").getcwd()')
+
+    assert str(erro.value) == (
+        "Expressão matemática inválida. Caractere não permitido: '_'."
+    )
+
+
+def test_mensagem_indica_nome_nao_reconhecido():
+    with pytest.raises(ValueError) as erro:
+        parse_expressao("lambda")
+
+    assert str(erro.value) == (
+        "Expressão matemática inválida. Nome não reconhecido: lambda."
+    )
+
+
+@pytest.mark.parametrize("entrada", ["sensor(x)", "seno(x)", "tgh(x)", "lnx"])
+def test_nome_que_contem_nome_em_portugues_e_rejeitado(entrada):
+    with pytest.raises(ValueError, match="Nome não reconhecido"):
+        parse_expressao(entrada)
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("2sen(x)", 2 * sp.sin(x)),
+        ("sen x", sp.sin(x)),
+        ("sen(x)cos(x)", sp.sin(x) * sp.cos(x)),
+        ("SEN(X) + TG(X)", sp.sin(x) + sp.tan(x)),
+        ("xx", x**2),
+        ("xe^x", x * sp.exp(x)),
+        ("x2", 2 * x),
+        ("1.5x", sp.Rational(3, 2) * x),
+        (".5x", x / 2),
+        ("2e3", sp.Integer(2000)),
+        ("x**2", x**2),
+        ("2pi x", 2 * sp.pi * x),
+        ("log(x, 2)", sp.log(x, 2)),
+        ("\xa0x ˆ 2 ", x**2),
+    ],
+)
+def test_entradas_validas_continuam_aceitas(entrada, esperado):
+    assert sp.simplify(parse_expressao(entrada) - esperado) == 0
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("pi/2", sp.pi / 2),
+        ("raiz(2)", sp.sqrt(2)),
+        ("-1.5", sp.Rational(-3, 2)),
+        ("e^2", sp.E**2),
+        ("ln(2)", sp.log(2)),
+    ],
+)
+def test_limites_validos_continuam_aceitos(entrada, esperado):
+    assert parse_limite(entrada) == esperado

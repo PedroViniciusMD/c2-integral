@@ -14,6 +14,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Para rodar a partir do código-fonte, basta Python 3.12 ou mais recente, e o `requirements.txt` instala versões fixas das dependências.
 
+### Corrigido
+
+- Os nomes em português `sen`, `tg`, `ln` e `raiz` só são trocados quando formam uma palavra inteira, sem corromper nomes que contenham esses trechos.
+
+### Segurança
+
+- Entradas com `_`, aspas, colchetes, chaves, `;`, `:`, `lambda` ou nomes fora da lista de funções e constantes aceitas são rejeitadas antes da interpretação.
+
 ## [0.1.0] - 2026-12-16
 
 Primeira versão pública da Calculadora de Integrais.
