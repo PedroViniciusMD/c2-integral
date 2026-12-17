@@ -192,6 +192,22 @@ jobs:
           pattern: calculadora-integrais-*
           path: executaveis
           merge-multiple: true
+          # Sem isso, os .zip do macOS e do Windows são descompactados e
+          # ficam de fora da release.
+          skip-decompress: true
+
+      - name: Conferir os executáveis
+        env:
+          VERSAO: ${{ needs.preparar.outputs.versao }}
+        run: |
+          ls -l executaveis
+          for sufixo in macos-arm64.zip windows.zip linux.tar.gz; do
+            arquivo="executaveis/calculadora-integrais-$VERSAO-$sufixo"
+            if [ ! -f "$arquivo" ]; then
+              echo "::error::Falta o arquivo $arquivo."
+              exit 1
+            fi
+          done
 
       - uses: actions/download-artifact@v8
         with:
