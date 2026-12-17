@@ -1,0 +1,205 @@
+name: Release
+
+# Push de tag vX.Y.Z: testa, gera os executáveis e publica a release.
+# Execução manual: testa e gera os executáveis só como artifacts, sem release.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    name: Versão e notas da release
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Conferir a versão e extrair a seção do CHANGELOG
+        id: versao
+        shell: python
+        env:
+          EVENTO: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          import os
+          import re
+          import sys
+          import tomllib
+          from pathlib import Path
+
+
+          def falhar(mensagem):
+              print(f"::error::{mensagem}")
+              sys.exit(1)
+
+
+          versao = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))[
+              "project"
+          ]["version"]
+          versao_pacote = re.search(
+              r'^__version__ = "([^"]+)"',
+              Path("src/__init__.py").read_text(encoding="utf-8"),
+              re.MULTILINE,
+          )
+          if versao_pacote is None or versao_pacote[1] != versao:
+              falhar(f"src/__init__.py não tem __version__ igual a {versao}.")
+
+          linhas = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+
+
+          def secao(titulo):
+              cabecalho = re.compile(rf"^## \[{re.escape(titulo)}\](\s|$)")
+              for i, linha in enumerate(linhas):
+                  if cabecalho.match(linha):
+                      corpo = []
+                      for seguinte in linhas[i + 1 :]:
+                          if seguinte.startswith("## ") or re.match(r"^\[[^\]]+\]:\s", seguinte):
+                              break
+                          corpo.append(seguinte)
+                      return "\n".join(corpo).strip()
+              return None
+
+
+          if os.environ["EVENTO"] == "push":
+              tag = os.environ["REF_NAME"]
+              if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+                  falhar(f"A tag {tag} não está no formato vX.Y.Z.")
+              if tag != f"v{versao}":
+                  falhar(f"A tag {tag} não corresponde à versão {versao} do pyproject.toml.")
+              notas = secao(versao)
+              if not notas:
+                  falhar(f"O CHANGELOG.md não tem a seção [{versao}] ou ela está vazia.")
+          else:
+              # Execução de teste: usa a seção da versão atual ou, se ela ainda
+              # não existir, a de [Não lançado], só para conferir a extração.
+              notas = secao(versao)
+              if notas is None:
+                  notas = secao("Não lançado") or ""
+
+          Path("notas-da-versao.md").write_text(notas + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+              saida.write(f"versao=v{versao}\n")
+          print(f"Versão: v{versao}\n\n{notas}")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notas-da-versao.md
+          path: notas-da-versao.md
+          archive: false
+          if-no-files-found: error
+
+  build:
+    name: Executável (${{ matrix.sistema }})
+    needs: preparar
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - sistema: macOS
+            os: macos-latest
+            sufixo: macos-arm64.zip
+          - sistema: Windows
+            os: windows-latest
+            sufixo: windows.zip
+          - sistema: Linux
+            os: ubuntu-latest
+            sufixo: linux.tar.gz
+    env:
+      ARQUIVO: calculadora-integrais-${{ needs.preparar.outputs.versao }}-${{ matrix.sufixo }}
+      MPLBACKEND: Agg
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependências do sistema (Tkinter e Xvfb)
+        if: runner.os == 'Linux'
+        run: |
+          pacotes=""
+          python -c "import tkinter; tkinter.Tcl()" || pacotes="$pacotes python3-tk"
+          command -v xvfb-run || pacotes="$pacotes xvfb"
+          if [ -n "$pacotes" ]; then
+            sudo apt-get update
+            sudo apt-get install -y $pacotes
+          fi
+
+      - name: Instalar dependências do projeto e PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
+
+      - name: Pytest (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -m pytest -q
+
+      - name: Pytest
+        if: runner.os != 'Linux'
+        run: python -m pytest -q
+
+      - name: Gerar o executável
+        run: pyinstaller --noconfirm --windowed --name "Calculadora de Integrais" main.py
+
+      - name: Compactar (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent "dist/Calculadora de Integrais.app" "$ARQUIVO"
+
+      - name: Compactar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "dist\Calculadora de Integrais" -DestinationPath $env:ARQUIVO
+
+      - name: Compactar (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf "$ARQUIVO" -C dist "Calculadora de Integrais"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ARQUIVO }}
+          path: ${{ env.ARQUIVO }}
+          archive: false
+          if-no-files-found: error
+
+  release:
+    name: Publicar release
+    if: github.event_name == 'push'
+    needs: [preparar, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: calculadora-integrais-*
+          path: executaveis
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: notas-da-versao.md
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ needs.preparar.outputs.versao }}
+          body_path: notas-da-versao.md
+          files: executaveis/calculadora-integrais-*
+          fail_on_unmatched_files: true
