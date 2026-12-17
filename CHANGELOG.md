@@ -10,6 +10,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Arquivo `LICENSE` com a licença MIT.
 
+### Alterado
+
+- Para rodar a partir do código-fonte, basta Python 3.12 ou mais recente, e o `requirements.txt` instala versões fixas das dependências.
+
 ## [0.1.0] - 2026-12-16
 
 Primeira versão pública da Calculadora de Integrais.
