@@ -25,3 +25,8 @@ htmlcov/
 
 # PyCharm
 .idea/
+
+# PyInstaller
+build/
+dist/
+*.spec
