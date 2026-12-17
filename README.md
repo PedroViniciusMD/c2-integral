@@ -1,5 +1,7 @@
 # c2-integral
 
+[![CI](https://github.com/PedroViniciusMD/c2-integral/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroViniciusMD/c2-integral/actions/workflows/ci.yml)
+
 Calculadora de integrais em Python com interface gráfica. O projeto recebe uma expressão matemática em função de `x`, calcula sua integral com SymPy e apresenta o resultado e o gráfico da função informada.
 
 **Versão atual:** 0.1.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
