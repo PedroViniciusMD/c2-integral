@@ -4,7 +4,7 @@
 
 Calculadora de integrais em Python com interface gráfica. O projeto recebe uma expressão matemática em função de `x`, calcula sua integral com SymPy e apresenta o resultado e o gráfico da função informada.
 
-**Versão atual:** 0.1.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
+**Versão atual:** 0.1.1. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
 
 ## 1. Objetivo e funcionalidades
 
@@ -18,12 +18,13 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 
 ## 2. Download
 
-O aplicativo pronto para uso está na página da [release v0.1.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0). Não é preciso instalar Python.
+O aplicativo pronto para uso está na página da [release v0.1.1](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.1). Não é preciso instalar Python.
 
-| Sistema | Arquivo                                                  |
-|---|-------------------------------------------------------- |
-| macOS (Apple Silicon) | `calculadora-integrais-v0.1.0-macos-arm64.zip`           |
-| Windows | `calculadora-integrais-v0.1.0-windows.zip` (Futuramente) |
+| Sistema | Arquivo |
+|---|---|
+| macOS (Apple Silicon) | `calculadora-integrais-v0.1.1-macos-arm64.zip` |
+| Windows | `calculadora-integrais-v0.1.1-windows.zip` |
+| Linux | `calculadora-integrais-v0.1.1-linux.tar.gz` |
 
 Baixe o arquivo do seu sistema, descompacte e abra o aplicativo. A primeira abertura pode levar alguns segundos a mais.
 

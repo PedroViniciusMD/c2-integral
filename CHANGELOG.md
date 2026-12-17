@@ -6,6 +6,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.1.1] - 2026-12-17
+
 ### Adicionado
 
 - Arquivo `LICENSE` com a licença MIT.
@@ -47,5 +49,6 @@ Primeira versão pública da Calculadora de Integrais.
 - Algumas integrais não têm solução simbólica e são informadas como "não resolvidas".
 - Cálculos pesados podem demorar e ainda não podem ser cancelados.
 
-[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.0...HEAD
+[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0
