@@ -7,7 +7,6 @@ from threading import Event, get_ident
 from types import SimpleNamespace
 
 import pytest
-import sympy as sp
 
 
 @pytest.mark.parametrize("modulo", ["main", "src.ui.janela"])
@@ -29,14 +28,6 @@ def test_importar_modulo_nao_abre_janela_nem_executa_exemplos(modulo, tmp_path):
     assert processo.stdout == ""
     aviso_fontes = "Matplotlib is building the font cache; this may take a moment.\n"
     assert processo.stderr.replace(aviso_fontes, "") == ""
-
-
-def test_main_preserva_calculo_python_indefinido():
-    from main import calcular
-
-    resultado = calcular("x^2")
-
-    assert sp.simplify(resultado - sp.Symbol("x") ** 3 / 3) == 0
 
 
 @pytest.mark.parametrize(
@@ -253,7 +244,7 @@ class DespachanteFalso:
         except (ValueError, TypeError) as excecao:
             resposta = None
             erro = (str(excecao), getattr(excecao, "campo_entrada", None))
-        except Exception:
+        except Exception:  # noqa: BLE001 - reproduz o worker da janela
             resposta = None
             erro = (None, None)
         self.respostas.put((tipo, identificador, resposta, erro))

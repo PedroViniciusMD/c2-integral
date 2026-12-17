@@ -1,8 +1,10 @@
 # c2-integral
 
+[![CI](https://github.com/PedroViniciusMD/c2-integral/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroViniciusMD/c2-integral/actions/workflows/ci.yml)
+
 Calculadora de integrais em Python com interface gráfica. O projeto recebe uma expressão matemática em função de `x`, calcula sua integral com SymPy e apresenta o resultado e o gráfico da função informada.
 
-**Versão atual:** 0.1.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
+**Versão atual:** 0.1.1. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
 
 ## 1. Objetivo e funcionalidades
 
@@ -16,12 +18,13 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 
 ## 2. Download
 
-O aplicativo pronto para uso está na página da [release v0.1.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0). Não é preciso instalar Python.
+O aplicativo pronto para uso está na página da [release v0.1.1](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.1). Não é preciso instalar Python.
 
 | Sistema | Arquivo |
 |---|---|
-| macOS (Apple Silicon) | `calculadora-integrais-v0.1.0-macos-arm64.zip` |
-| Windows | `calculadora-integrais-v0.1.0-windows.zip` (quando disponível) |
+| macOS (Apple Silicon) | `calculadora-integrais-v0.1.1-macos-arm64.zip` |
+| Windows | `calculadora-integrais-v0.1.1-windows.zip` |
+| Linux | `calculadora-integrais-v0.1.1-linux.tar.gz` |
 
 Baixe o arquivo do seu sistema, descompacte e abra o aplicativo. A primeira abertura pode levar alguns segundos a mais.
 
@@ -34,7 +37,7 @@ Para rodar a partir do código-fonte, siga as seções abaixo.
 
 ## 3. Pré-requisitos
 
-- Python 3.14 e um ambiente capaz de abrir janelas gráficas Tkinter.
+- Python 3.12 ou mais recente e um ambiente capaz de abrir janelas gráficas Tkinter.
 
 ## 4. Instalação e ambiente virtual
 
@@ -55,10 +58,6 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
-
-O arquivo `requirements.txt` instala **SymPy, NumPy e Matplotlib**, usados pela aplicação, e **pytest**, usado nos testes. Tkinter é fornecido pela instalação de Python ou pelo sistema operacional.
-
-Para sair do ambiente virtual depois de usar o projeto, execute `deactivate`.
 
 ## 5. Como executar a interface gráfica
 
@@ -133,3 +132,7 @@ python -m pytest -v
 ```
 
 Os testes ficam em `tests/` e cobrem a interpretação das entradas, os cálculos, as validações feitas pelo fluxo da interface, a janela e os gráficos. O comando também pode ser executado como `python3 -m pytest -v` quando `python3` aponta para o ambiente desejado.
+
+## Licença
+
+Este projeto é distribuído sob a licença MIT. [`LICENSE`](LICENSE)
