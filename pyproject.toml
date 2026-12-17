@@ -1,6 +1,6 @@
 [project]
 name = "c2-integral"
-version = "0.1.0"
+version = "0.1.1"
 description = "Calculadora de integrais com interface gráfica."
 readme = "README.md"
 requires-python = ">=3.12"
