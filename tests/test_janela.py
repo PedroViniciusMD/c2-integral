@@ -44,7 +44,7 @@ def test_resultado_tem_mathtext_e_copia_independentes(modo, texto_copia, formula
         processar_integral_definida,
         processar_integral_indefinida,
     )
-    from src.ui.janela import mathtext_resultado, texto_para_copia
+    from src.ui.tarefas import mathtext_resultado, texto_para_copia
 
     if modo == "definida":
         resultado = processar_integral_definida("x^2", "0", "2")
@@ -334,7 +334,14 @@ def texto_visivel(raiz, texto):
 
 
 def montar_janela_falsa(monkeypatch, classe_despachante):
-    from src.ui import janela
+    from src.ui import (
+        acoes,
+        formulario,
+        janela,
+        menus,
+        painel_grafico,
+        painel_resultado,
+    )
 
     tk_falso = SimpleNamespace(
         Tk=RaizFalsa,
@@ -347,8 +354,16 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         Radiobutton=WidgetFalso,
         StringVar=VariavelFalsa,
     )
-    monkeypatch.setattr(janela, "tk", tk_falso)
-    monkeypatch.setattr(janela, "_Despachante", classe_despachante)
+    for modulo in (
+        janela,
+        formulario,
+        acoes,
+        painel_resultado,
+        painel_grafico,
+        menus,
+    ):
+        monkeypatch.setattr(modulo, "tk", tk_falso)
+    monkeypatch.setattr(janela, "Despachante", classe_despachante)
     raiz = RaizFalsa()
     raiz.visivel = True
     janela.criar_janela(raiz)
@@ -368,12 +383,12 @@ def janela_controlada(monkeypatch):
 
 @pytest.fixture
 def renderizacao_falha(monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     def falhar(_area, _formula):
         raise RuntimeError("falha do canvas")
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", falhar)
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", falhar)
 
 
 def test_janela_inicia_indefinida_com_expressao_e_sem_limites(janela_sem_tela):
@@ -444,12 +459,12 @@ def test_executar_main_inicia_uma_janela(monkeypatch):
 def test_calcular_indefinida_mostra_resultado_e_permite_copiar(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     formulas = []
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, formula: formulas.append(formula) or WidgetFalso(),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
@@ -473,12 +488,12 @@ def test_calcular_indefinida_mostra_resultado_e_permite_copiar(
 def test_calcular_definida_exibe_resultado_exato_e_copia(
     janela_sem_tela, monkeypatch, expressao, inferior, superior, formula, copia
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     formulas = []
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, valor: formulas.append(valor) or WidgetFalso(),
     )
     encontrar_texto(janela_sem_tela, "Definida").invoke()
@@ -508,15 +523,15 @@ def test_falha_de_renderizacao_preserva_resultado_textual_e_copia(
 def test_resultado_extenso_permanece_completo_apos_renderizacao(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado, tarefas
     from src.ui.interface import processar_integral_indefinida
 
     expressao = "+".join(f"x^{potencia}" for potencia in range(2, 20))
-    esperado = janela.texto_para_copia(processar_integral_indefinida(expressao))
+    esperado = tarefas.texto_para_copia(processar_integral_indefinida(expressao))
     formulas = []
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, formula: formulas.append(formula) or WidgetFalso(),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, expressao)
@@ -616,13 +631,15 @@ def test_editar_entrada_limpa_mensagem_de_erro(janela_sem_tela):
 def test_faixa_indefinida_pode_ser_atualizada_sem_recalcular(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     graficos = []
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
         lambda _area, figura: graficos.append(figura) or WidgetFalso(),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
@@ -639,10 +656,12 @@ def test_faixa_indefinida_pode_ser_atualizada_sem_recalcular(
 
 
 def test_faixa_invalida_preserva_resultado_e_copia(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
     botao(janela_sem_tela, "Calcular").invoke()
     encontrar_nome(janela_sem_tela, "faixa_esquerda").insert(0, "3")
@@ -656,18 +675,20 @@ def test_faixa_invalida_preserva_resultado_e_copia(janela_sem_tela, monkeypatch)
 
 
 def test_atualizar_faixa_nao_repete_calculo_da_integral(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado, tarefas
 
-    original = janela.processar_integral_indefinida
+    original = tarefas.processar_integral_indefinida
     chamadas = []
 
     def processar(texto):
         chamadas.append(texto)
         return original(texto)
 
-    monkeypatch.setattr(janela, "processar_integral_indefinida", processar)
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(tarefas, "processar_integral_indefinida", processar)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
     botao(janela_sem_tela, "Calcular").invoke()
     encontrar_nome(janela_sem_tela, "faixa_esquerda").insert(0, "-2")
@@ -679,13 +700,15 @@ def test_atualizar_faixa_nao_repete_calculo_da_integral(janela_sem_tela, monkeyp
 def test_grafico_definido_usa_limites_e_oculta_faixa_editavel(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     figuras = []
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
         lambda _area, figura: figuras.append(figura) or WidgetFalso(),
     )
     encontrar_texto(janela_sem_tela, "Definida").invoke()
@@ -704,20 +727,20 @@ def test_falha_grafica_preserva_resultado_mathtext_e_copia(
 ):
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     formulas = []
     figura = Figure()
     figura.add_subplot(111)
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, formula: formulas.append(formula) or WidgetFalso(),
     )
-    monkeypatch.setattr(janela, "montar_figura", lambda *_: figura)
+    monkeypatch.setattr(painel_grafico, "montar_figura", lambda *_: figura)
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_grafico,
+        "incorporar_grafico",
         lambda *_: (_ for _ in ()).throw(RuntimeError("canvas falhou")),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
@@ -732,7 +755,7 @@ def test_falha_grafica_preserva_resultado_mathtext_e_copia(
 
 
 def test_editar_entrada_descarta_grafico_anterior(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     criados = []
 
@@ -741,8 +764,10 @@ def test_editar_entrada_descarta_grafico_anterior(janela_sem_tela, monkeypatch):
         criados.append((figura, widget))
         return widget
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada = entrada_do_campo(janela_sem_tela, "Expressão")
     entrada.insert(0, "x^2")
     botao(janela_sem_tela, "Calcular").invoke()
@@ -757,7 +782,7 @@ def test_editar_entrada_descarta_grafico_anterior(janela_sem_tela, monkeypatch):
 def test_recalculos_consecutivos_descartam_canvases_e_figuras_anteriores(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     graficos = []
 
@@ -766,8 +791,10 @@ def test_recalculos_consecutivos_descartam_canvases_e_figuras_anteriores(
         graficos.append((figura, canvas))
         return canvas
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada = entrada_do_campo(janela_sem_tela, "Expressão")
     entrada.insert(0, "x^2")
 
@@ -787,11 +814,13 @@ def test_recalculos_consecutivos_descartam_canvases_e_figuras_anteriores(
 
 
 def test_falha_de_amostragem_nao_apaga_resultado(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_resultado, tarefas
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        tarefas,
         "preparar_dados_grafico",
         lambda *_: (_ for _ in ()).throw(RuntimeError("amostragem falhou")),
     )
@@ -807,10 +836,12 @@ def test_falha_de_amostragem_nao_apaga_resultado(janela_sem_tela, monkeypatch):
 def test_faixa_sem_dominio_real_preserva_resultado_e_copia(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "ln(x)")
     botao(janela_sem_tela, "Calcular").invoke()
     texto = resultado_textual(janela_sem_tela).get("1.0", "end-1c")
@@ -829,7 +860,7 @@ def test_falha_ao_desenhar_canvas_descarta_widget_e_figura(monkeypatch):
     from matplotlib.backends import backend_tkagg
     from matplotlib.figure import Figure
 
-    from src.ui.janela import _incorporar_grafico
+    from src.ui.painel_grafico import incorporar_grafico
 
     widgets = []
 
@@ -844,15 +875,15 @@ def test_falha_ao_desenhar_canvas_descarta_widget_e_figura(monkeypatch):
         def draw(self):
             raise RuntimeError("falha ao desenhar")
 
-    from src.ui import janela
+    from src.ui import painel_grafico
 
     monkeypatch.setattr(backend_tkagg, "FigureCanvasTkAgg", CanvasFalho)
-    monkeypatch.setattr(janela.tk, "Frame", WidgetFalso)
+    monkeypatch.setattr(painel_grafico.tk, "Frame", WidgetFalso)
     figura = Figure()
     figura.add_subplot(111)
 
     with pytest.raises(RuntimeError, match="falha ao desenhar"):
-        _incorporar_grafico(WidgetFalso(), figura)
+        incorporar_grafico(WidgetFalso(), figura)
 
     assert widgets[0].destruido
     assert not figura.axes
@@ -862,7 +893,7 @@ def test_falha_ao_criar_canvas_descarta_filho_parcial(monkeypatch):
     from matplotlib.backends import backend_tkagg
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico
 
     filhos = []
 
@@ -872,12 +903,12 @@ def test_falha_ao_criar_canvas_descarta_filho_parcial(monkeypatch):
             raise RuntimeError("falha ao criar canvas")
 
     monkeypatch.setattr(backend_tkagg, "FigureCanvasTkAgg", CanvasFalho)
-    monkeypatch.setattr(janela.tk, "Frame", WidgetFalso)
+    monkeypatch.setattr(painel_grafico.tk, "Frame", WidgetFalso)
     figura = Figure()
     figura.add_subplot(111)
 
     with pytest.raises(RuntimeError, match="falha ao criar canvas"):
-        janela._incorporar_grafico(WidgetFalso(), figura)
+        painel_grafico.incorporar_grafico(WidgetFalso(), figura)
 
     assert filhos[0].destruido
     assert not figura.axes
@@ -887,7 +918,7 @@ def test_falha_ao_desenhar_mathtext_descarta_figura_e_widget(monkeypatch):
     from matplotlib import figure as modulo_figura
     from matplotlib.backends import backend_tkagg
 
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     figuras = []
     recipientes = []
@@ -911,10 +942,10 @@ def test_falha_ao_desenhar_mathtext_descarta_figura_e_widget(monkeypatch):
 
     monkeypatch.setattr(modulo_figura, "Figure", criar_figura)
     monkeypatch.setattr(backend_tkagg, "FigureCanvasTkAgg", CanvasFalho)
-    monkeypatch.setattr(janela.tk, "Frame", WidgetFalso)
+    monkeypatch.setattr(painel_resultado.tk, "Frame", WidgetFalso)
 
     with pytest.raises(RuntimeError, match="falha do MathText"):
-        janela._renderizar_resultado(WidgetFalso(), "$x$")
+        painel_resultado.renderizar_formula(WidgetFalso(), "$x$")
 
     assert recipientes[0].destruido
     assert not figuras[0].texts
@@ -923,7 +954,7 @@ def test_falha_ao_desenhar_mathtext_descarta_figura_e_widget(monkeypatch):
 def test_falha_ao_criar_recipiente_descarta_figuras(monkeypatch):
     from matplotlib import figure as modulo_figura
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     figuras = []
     figura_original = modulo_figura.Figure
@@ -942,14 +973,14 @@ def test_falha_ao_criar_recipiente_descarta_figuras(monkeypatch):
         raise RuntimeError("falha do contêiner")
 
     monkeypatch.setattr(modulo_figura, "Figure", FiguraRastreada)
-    monkeypatch.setattr(janela.tk, "Frame", falhar_ao_criar_recipiente)
+    monkeypatch.setattr(painel_resultado.tk, "Frame", falhar_ao_criar_recipiente)
 
     with pytest.raises(RuntimeError, match="falha do contêiner"):
-        janela._renderizar_resultado(WidgetFalso(), "$x$")
+        painel_resultado.renderizar_formula(WidgetFalso(), "$x$")
     figura_grafico = figura_original()
     figura_grafico.add_subplot(111)
     with pytest.raises(RuntimeError, match="falha do contêiner"):
-        janela._incorporar_grafico(WidgetFalso(), figura_grafico)
+        painel_grafico.incorporar_grafico(WidgetFalso(), figura_grafico)
 
     assert figuras[0].descartada
     assert not figura_grafico.axes
@@ -958,10 +989,12 @@ def test_falha_ao_criar_recipiente_descarta_figuras(monkeypatch):
 def test_calculo_pendente_mostra_progresso_e_entrega_resultado(
     janela_controlada, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
 
     botao(janela_controlada, "Calcular").invoke()
@@ -1080,10 +1113,12 @@ def test_troca_de_modo_invalida_calculo_pendente(janela_controlada):
 def test_requisicao_mais_recente_vence_conclusao_fora_de_ordem(
     janela_controlada, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada = entrada_do_campo(janela_controlada, "Expressão")
     entrada.insert(0, "x^2")
     botao(janela_controlada, "Calcular").invoke()
@@ -1104,13 +1139,15 @@ def test_requisicao_mais_recente_vence_conclusao_fora_de_ordem(
 
 
 def test_faixa_descarta_grafico_antigo_sem_recalcular(janela_controlada, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     figuras = []
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
         lambda _area, figura: figuras.append(figura) or WidgetFalso(),
     )
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
@@ -1144,7 +1181,7 @@ def test_fechar_durante_calculo_descarta_saida_e_recursos(
 ):
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     formulas = []
     graficos = []
@@ -1162,8 +1199,8 @@ def test_fechar_durante_calculo_descarta_saida_e_recursos(
         graficos.append((widget, figura))
         return widget
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", renderizar)
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", renderizar)
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
     botao(janela_controlada, "Calcular").invoke()
     janela_controlada.despachante.executar_proxima()
@@ -1185,11 +1222,11 @@ def test_fechar_durante_calculo_descarta_saida_e_recursos(
 
 
 def test_despachante_descarta_trabalhos_pendentes_obsoletos():
-    from src.ui.janela import _Despachante
+    from src.ui.despachante import Despachante
 
     iniciados = Queue()
     liberar = Event()
-    despachante = _Despachante()
+    despachante = Despachante()
 
     def tarefa(identificador):
         iniciados.put(identificador)
@@ -1218,11 +1255,11 @@ def test_despachante_descarta_trabalhos_pendentes_obsoletos():
 
 @pytest.mark.parametrize("tipo", ["calculo", "grafico"])
 def test_despachante_invalida_resposta_de_trabalho_em_execucao(tipo):
-    from src.ui.janela import _Despachante
+    from src.ui.despachante import Despachante
 
     iniciou = Event()
     liberar = Event()
-    despachante = _Despachante()
+    despachante = Despachante()
     assert not despachante.tem_trabalho()
 
     def tarefa():
@@ -1246,12 +1283,13 @@ def test_despachante_invalida_resposta_de_trabalho_em_execucao(tipo):
 
 
 def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado, tarefas
+    from src.ui.despachante import Despachante
 
     identificador_principal = get_ident()
     iniciou = Event()
     liberar = Event()
-    processar = janela.processar_integral_indefinida
+    processar = tarefas.processar_integral_indefinida
     obter_variavel = VariavelFalsa.get
     configurar_widget = WidgetFalso.config
 
@@ -1271,9 +1309,9 @@ def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
 
     monkeypatch.setattr(VariavelFalsa, "get", obter_na_thread_principal)
     monkeypatch.setattr(WidgetFalso, "config", configurar_na_thread_principal)
-    monkeypatch.setattr(janela, "processar_integral_indefinida", calculo_controlado)
+    monkeypatch.setattr(tarefas, "processar_integral_indefinida", calculo_controlado)
 
-    class DespachanteRealRastreado(janela._Despachante):
+    class DespachanteRealRastreado(Despachante):
         instancia = None
 
         def __init__(self):
@@ -1281,8 +1319,10 @@ def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
             type(self).instancia = self
 
     raiz = montar_janela_falsa(monkeypatch, DespachanteRealRastreado)
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     try:
         entrada_do_campo(raiz, "Expressão").insert(0, "x^2")
         botao(raiz, "Calcular").invoke()
@@ -1304,11 +1344,13 @@ def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
 def test_falha_grafica_assincrona_preserva_resultado_e_copia(
     janela_controlada, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado, tarefas
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        tarefas,
         "preparar_dados_grafico",
         lambda *_: (_ for _ in ()).throw(ValueError("faixa sem domínio real")),
     )
@@ -1332,7 +1374,7 @@ def test_falha_grafica_assincrona_preserva_resultado_e_copia(
 def test_fechar_descarta_figuras_ainda_visiveis(janela_controlada, monkeypatch):
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     recursos = []
 
@@ -1349,8 +1391,8 @@ def test_fechar_descarta_figuras_ainda_visiveis(janela_controlada, monkeypatch):
         recursos.append((widget, figura))
         return widget
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", renderizar)
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", renderizar)
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
     botao(janela_controlada, "Calcular").invoke()
     janela_controlada.despachante.executar_proxima()
