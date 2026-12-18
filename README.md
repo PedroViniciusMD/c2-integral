@@ -100,6 +100,12 @@ Em vez de clicar em **Calcular**, você pode pressionar **Enter** em qualquer ca
 
 O menu **Exemplos** traz integrais prontas, indefinidas e definidas, como `x*ln(x)`, `sen(x)` de `0` a `pi` e `1/raiz(x)` de `0` a `1`. Ao escolher um exemplo, a calculadora seleciona o tipo da integral e preenche a expressão e os limites, substituindo o que estava digitado. O cálculo não começa sozinho: confira ou edite os campos e clique em **Calcular** ou pressione **Enter**.
 
+### Cancelar um cálculo demorado
+
+Enquanto a calculadora mostra **Calculando...**, o botão **Cancelar** fica habilitado. Ao clicar nele, o cálculo é interrompido e a área de mensagens mostra **Cálculo cancelado.** Clicar em **Calcular** de novo, editar a expressão ou os limites, trocar o tipo de integral ou fechar a janela também interrompem o cálculo em andamento.
+
+Cada cálculo tem um limite de 10 segundos. Se passar disso, ele é interrompido e a mensagem **Tempo esgotado: o cálculo passou de 10 s e foi interrompido.** aparece. Por exemplo, `e^(x^2)*sen(x)*ln(x)` pode atingir esse limite, conforme o computador.
+
 ## 7. Dicionário de entradas matemáticas
 
 Digite as expressões no campo **Expressão** usando as formas abaixo. Os exemplos da última coluna podem ser copiados diretamente para a calculadora. A coluna de notação convencional serve para leitura; use a coluna de sintaxe para digitar.
@@ -128,7 +134,7 @@ Os mesmos formatos de números e constantes podem ser usados nos campos de limit
 - Uma expressão vazia ou malformada gera erro. O cálculo simbólico também pode não encontrar uma antiderivada ou um resultado definido para certas expressões.
 - Integrais definidas em trechos comprovadamente fora do domínio real são rejeitadas. Singularidades integráveis podem ser calculadas; integrais divergentes são rejeitadas.
 - Os limites de uma integral definida devem ser números reais e finitos. Para a faixa de visualização da integral indefinida, também é necessário que o extremo esquerdo seja menor que o direito.
-- Cálculos pesados podem demorar e ainda não podem ser cancelados.
+- Cálculos que passam de 10 segundos são interrompidos com a mensagem de tempo esgotado, mesmo que o SymPy conseguisse terminá-los com mais tempo.
 
 
 ## Testes automatizados
