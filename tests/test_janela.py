@@ -153,6 +153,9 @@ class RaizFalsa(WidgetFalso):
     def title(self, _titulo):
         pass
 
+    def focus_set(self):
+        pass
+
     def mainloop(self):
         pass
 
@@ -230,6 +233,44 @@ class ListboxFalsa(WidgetFalso):
         """Seleciona a linha e dispara o evento, como um clique do usuário."""
         self.selecao = (indice,)
         self.opcoes["ligacoes"]["<<ListboxSelect>>"](SimpleNamespace(widget=self))
+
+
+class ToplevelFalsa(WidgetFalso):
+    def __init__(self, parent=None, **opcoes):
+        super().__init__(parent, **opcoes)
+        self.visivel = True
+        self.destruido = False
+        self.titulo = None
+        self.com_grab = False
+        self.protocolos = {}
+
+    def title(self, titulo):
+        self.titulo = titulo
+
+    def resizable(self, *_args):
+        pass
+
+    def transient(self, mestre):
+        self.mestre = mestre
+
+    def protocol(self, nome, funcao):
+        self.protocolos[nome] = funcao
+
+    def lift(self):
+        pass
+
+    def focus_set(self):
+        pass
+
+    def grab_set(self):
+        self.com_grab = True
+
+    def grab_release(self):
+        self.com_grab = False
+
+    def destroy(self):
+        self.com_grab = False
+        super().destroy()
 
 
 class MenuFalso:
@@ -394,6 +435,7 @@ def texto_visivel(raiz, texto):
 def montar_janela_falsa(monkeypatch, classe_despachante):
     from src.ui import (
         acoes,
+        dialogos,
         formulario,
         janela,
         menus,
@@ -414,6 +456,8 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         StringVar=VariavelFalsa,
         Menu=MenuFalso,
         Listbox=ListboxFalsa,
+        Toplevel=ToplevelFalsa,
+        TclError=RuntimeError,
     )
     for modulo in (
         janela,
@@ -423,6 +467,7 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         painel_grafico,
         painel_historico,
         menus,
+        dialogos,
     ):
         monkeypatch.setattr(modulo, "tk", tk_falso)
     monkeypatch.setattr(janela, "Despachante", classe_despachante)
@@ -2127,3 +2172,129 @@ def test_limpar_historico_esvazia_a_lista(janela_sem_tela, renderizacao_falha):
 
     assert lista_historico(janela_sem_tela).linhas == []
     assert texto_visivel(janela_sem_tela, "-cos(x) + C")
+
+
+def menu_da_barra(raiz, rotulo):
+    return next(
+        opcoes["menu"]
+        for tipo, opcoes in raiz.opcoes["menu"].itens
+        if tipo == "cascade" and opcoes["label"] == rotulo
+    )
+
+
+def escolher_ajuda(raiz, rotulo):
+    next(
+        opcoes
+        for tipo, opcoes in menu_da_barra(raiz, "Ajuda").itens
+        if tipo == "command" and opcoes["label"] == rotulo
+    )["command"]()
+
+
+def dialogos_abertos(raiz):
+    return [
+        widget
+        for widget in raiz.filhos
+        if isinstance(widget, ToplevelFalsa) and not widget.destruido
+    ]
+
+
+def test_menu_ajuda_vem_depois_de_exemplos_com_dois_itens(janela_sem_tela):
+    cascatas = [
+        opcoes["label"]
+        for tipo, opcoes in janela_sem_tela.opcoes["menu"].itens
+        if tipo == "cascade"
+    ]
+    itens = menu_da_barra(janela_sem_tela, "Ajuda").itens
+
+    assert cascatas == ["Exemplos", "Ajuda"]
+    assert [(tipo, opcoes["label"]) for tipo, opcoes in itens] == [
+        ("command", "Como escrever expressões"),
+        ("command", "Sobre"),
+    ]
+
+
+def test_ajuda_abre_janela_modal_com_o_dicionario(janela_sem_tela):
+    from src.ui.ajuda import texto_ajuda
+
+    escolher_ajuda(janela_sem_tela, "Como escrever expressões")
+
+    [dialogo] = dialogos_abertos(janela_sem_tela)
+    texto = encontrar_nome(dialogo, "texto_ajuda")
+    assert dialogo.titulo == "Como escrever expressões"
+    assert dialogo.mestre is janela_sem_tela
+    assert dialogo.com_grab
+    assert texto.get("1.0", "end-1c") == texto_ajuda()
+    assert texto.opcoes["state"] == "disabled"
+
+
+def test_sobre_mostra_nome_versao_licenca_e_repositorio(janela_sem_tela):
+    from src import __version__
+
+    escolher_ajuda(janela_sem_tela, "Sobre")
+
+    [dialogo] = dialogos_abertos(janela_sem_tela)
+    assert dialogo.titulo == "Sobre"
+    assert dialogo.com_grab
+    assert texto_visivel(dialogo, "Calculadora de integrais")
+    assert encontrar_nome(dialogo, "versao").opcoes["text"] == f"Versão {__version__}"
+    assert texto_visivel(dialogo, "Licença MIT")
+    link = encontrar_nome(dialogo, "link")
+    assert link.opcoes["text"] == "https://github.com/PedroViniciusMD/c2-integral"
+
+
+def test_link_do_sobre_abre_o_repositorio(janela_sem_tela, monkeypatch):
+    from src.ui import dialogos
+
+    abertos = []
+    monkeypatch.setattr(dialogos.webbrowser, "open", abertos.append)
+    escolher_ajuda(janela_sem_tela, "Sobre")
+    link = encontrar_nome(dialogos_abertos(janela_sem_tela)[0], "link")
+
+    link.opcoes["ligacoes"]["<Button-1>"](SimpleNamespace(widget=link))
+
+    assert abertos == ["https://github.com/PedroViniciusMD/c2-integral"]
+
+
+@pytest.mark.parametrize("rotulo", ["Como escrever expressões", "Sobre"])
+@pytest.mark.parametrize("modo", ["Esc", "Fechar", "X"])
+def test_dialogo_fecha_com_esc_botao_ou_x(janela_sem_tela, rotulo, modo):
+    escolher_ajuda(janela_sem_tela, rotulo)
+    [dialogo] = dialogos_abertos(janela_sem_tela)
+
+    if modo == "Esc":
+        dialogo.opcoes["ligacoes"]["<Escape>"](SimpleNamespace(widget=dialogo))
+    elif modo == "Fechar":
+        botao(dialogo, "Fechar").invoke()
+    else:
+        dialogo.protocolos["WM_DELETE_WINDOW"]()
+
+    assert dialogo.destruido and not dialogo.com_grab
+    assert dialogos_abertos(janela_sem_tela) == []
+
+
+def test_menu_abre_um_dialogo_por_vez(janela_sem_tela):
+    escolher_ajuda(janela_sem_tela, "Sobre")
+    escolher_ajuda(janela_sem_tela, "Sobre")
+    [sobre] = dialogos_abertos(janela_sem_tela)
+
+    escolher_ajuda(janela_sem_tela, "Como escrever expressões")
+
+    [ajuda] = dialogos_abertos(janela_sem_tela)
+    assert sobre.destruido
+    assert ajuda.titulo == "Como escrever expressões"
+
+
+@pytest.mark.parametrize("rotulo", ["Como escrever expressões", "Sobre"])
+def test_dialogo_aberto_nao_bloqueia_calculo_em_andamento(
+    janela_controlada, renderizacao_falha, rotulo
+):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    assert estado_calculo(janela_controlada) == "Calculando..."
+
+    escolher_ajuda(janela_controlada, rotulo)
+    janela_controlada.despachante.executar_proxima()
+    janela_controlada.executar_agendado()
+
+    assert texto_visivel(janela_controlada, "x**3/3 + C")
+    assert len(dialogos_abertos(janela_controlada)) == 1

@@ -8,8 +8,10 @@ import tkinter as tk
 from functools import partial
 
 from src.ui.acoes import BarraAcoes
+from src.ui.ajuda import NOME_APLICATIVO, TITULO_AJUDA, TITULO_SOBRE
 from src.ui.controlador import Controlador
 from src.ui.despachante import Despachante
+from src.ui.dialogos import Dialogos
 from src.ui.exemplos import EXEMPLOS
 from src.ui.formulario import Formulario
 from src.ui.menus import BarraMenus
@@ -21,7 +23,7 @@ from src.ui.previa import PreviaExpressao
 
 def criar_janela(raiz):
     """Monta a interface inicial em uma raiz Tkinter existente."""
-    raiz.title("Calculadora de integrais")
+    raiz.title(NOME_APLICATIVO)
     raiz.columnconfigure(0, weight=1)
     raiz.rowconfigure(0, weight=1)
 
@@ -69,6 +71,11 @@ def criar_janela(raiz):
             label=exemplo.rotulo,
             command=partial(_carregar_exemplo, formulario, controlador, exemplo),
         )
+
+    dialogos = Dialogos(raiz)
+    menu_ajuda = menus.adicionar_menu("Ajuda")
+    menu_ajuda.add_command(label=TITULO_AJUDA, command=dialogos.abrir_ajuda)
+    menu_ajuda.add_command(label=TITULO_SOBRE, command=dialogos.abrir_sobre)
 
 
 def _carregar_exemplo(formulario, controlador, exemplo):
