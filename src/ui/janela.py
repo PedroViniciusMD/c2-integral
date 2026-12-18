@@ -15,6 +15,7 @@ from src.ui.formulario import Formulario
 from src.ui.menus import BarraMenus
 from src.ui.painel_grafico import PainelGrafico
 from src.ui.painel_resultado import PainelResultado
+from src.ui.previa import PreviaExpressao
 
 
 def criar_janela(raiz):
@@ -33,6 +34,7 @@ def criar_janela(raiz):
     resultado = PainelResultado(conteudo)
     grafico = PainelGrafico(conteudo, raiz)
     menus = BarraMenus(raiz)
+    previa = PreviaExpressao(raiz, formulario.area_previa, formulario.expressao)
     controlador = Controlador(
         raiz, formulario, acoes, resultado, grafico, Despachante()
     )
@@ -48,11 +50,13 @@ def criar_janela(raiz):
             campo.bind(tecla, lambda _evento: controlador.calcular())
 
     formulario.expressao.trace_add("write", controlador.limpar_saida)
+    # Digitação, exemplos e histórico gravam na variável: todos atualizam a prévia.
+    formulario.expressao.trace_add("write", previa.agendar)
     formulario.inferior.trace_add("write", controlador.invalidar_limite)
     formulario.superior.trace_add("write", controlador.invalidar_limite)
     grafico.esquerda.trace_add("write", controlador.invalidar_faixa)
     grafico.direita.trace_add("write", controlador.invalidar_faixa)
-    raiz.protocol("WM_DELETE_WINDOW", controlador.fechar)
+    raiz.protocol("WM_DELETE_WINDOW", partial(_fechar, previa, controlador))
 
     menu_exemplos = menus.adicionar_menu("Exemplos")
     for indice, exemplo in enumerate(EXEMPLOS):
@@ -71,6 +75,12 @@ def _carregar_exemplo(formulario, controlador, exemplo):
     )
     # Ajusta a faixa do gráfico ao tipo e descarta a saída anterior.
     controlador.alternar_tipo()
+
+
+def _fechar(previa, controlador):
+    """Descarta a prévia pendente antes de o controlador fechar a janela."""
+    previa.fechar()
+    controlador.fechar()
 
 
 def abrir_janela():
