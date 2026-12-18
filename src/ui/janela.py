@@ -5,10 +5,12 @@ ao ``Controlador``, que concentra o comportamento.
 """
 
 import tkinter as tk
+from functools import partial
 
 from src.ui.acoes import BarraAcoes
 from src.ui.controlador import Controlador
 from src.ui.despachante import Despachante
+from src.ui.exemplos import EXEMPLOS
 from src.ui.formulario import Formulario
 from src.ui.menus import BarraMenus
 from src.ui.painel_grafico import PainelGrafico
@@ -30,7 +32,7 @@ def criar_janela(raiz):
     acoes = BarraAcoes(conteudo)
     resultado = PainelResultado(conteudo)
     grafico = PainelGrafico(conteudo, raiz)
-    menus = BarraMenus(raiz)  # noqa: F841 - recebe Exemplos, Ajuda e Sobre
+    menus = BarraMenus(raiz)
     controlador = Controlador(
         raiz, formulario, acoes, resultado, grafico, Despachante()
     )
@@ -40,6 +42,9 @@ def criar_janela(raiz):
     acoes.botao_calcular.config(command=controlador.calcular)
     acoes.botao_copiar.config(command=controlador.copiar)
     grafico.botao_atualizar.config(command=controlador.atualizar_grafico)
+    for campo in formulario.campos_texto:
+        for tecla in ("<Return>", "<KP_Enter>"):
+            campo.bind(tecla, lambda _evento: controlador.calcular())
 
     formulario.expressao.trace_add("write", controlador.limpar_saida)
     formulario.inferior.trace_add("write", controlador.invalidar_limite)
@@ -47,6 +52,24 @@ def criar_janela(raiz):
     grafico.esquerda.trace_add("write", controlador.invalidar_faixa)
     grafico.direita.trace_add("write", controlador.invalidar_faixa)
     raiz.protocol("WM_DELETE_WINDOW", controlador.fechar)
+
+    menu_exemplos = menus.adicionar_menu("Exemplos")
+    for indice, exemplo in enumerate(EXEMPLOS):
+        if indice and exemplo.tipo != EXEMPLOS[indice - 1].tipo:
+            menu_exemplos.add_separator()
+        menu_exemplos.add_command(
+            label=exemplo.rotulo,
+            command=partial(_carregar_exemplo, formulario, controlador, exemplo),
+        )
+
+
+def _carregar_exemplo(formulario, controlador, exemplo):
+    """Preenche o formulário com o exemplo, sem calcular."""
+    formulario.preencher(
+        exemplo.tipo, exemplo.expressao, exemplo.inferior, exemplo.superior
+    )
+    # Ajusta a faixa do gráfico ao tipo e descarta a saída anterior.
+    controlador.alternar_tipo()
 
 
 def abrir_janela():

@@ -92,8 +92,8 @@ class WidgetFalso:
 
     configure = config
 
-    def bind(self, *_args, **_opcoes):
-        pass
+    def bind(self, evento, funcao):
+        self.opcoes.setdefault("ligacoes", {})[evento] = funcao
 
     def invoke(self):
         self.opcoes["variable"].set(self.opcoes["value"])
@@ -188,6 +188,22 @@ class BotaoFalso(WidgetFalso):
         while raiz.parent is not None:
             raiz = raiz.parent
         raiz.executar_agendado()
+
+
+class MenuFalso:
+    def __init__(self, master=None, **opcoes):
+        self.master = master
+        self.opcoes = opcoes
+        self.itens = []
+
+    def add_cascade(self, **opcoes):
+        self.itens.append(("cascade", opcoes))
+
+    def add_command(self, **opcoes):
+        self.itens.append(("command", opcoes))
+
+    def add_separator(self):
+        self.itens.append(("separator", {}))
 
 
 class VariavelFalsa:
@@ -353,6 +369,7 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         Button=BotaoFalso,
         Radiobutton=WidgetFalso,
         StringVar=VariavelFalsa,
+        Menu=MenuFalso,
     )
     for modulo in (
         janela,
@@ -1405,3 +1422,127 @@ def test_fechar_descarta_figuras_ainda_visiveis(janela_controlada, monkeypatch):
 
     assert all(widget.destruido and not figura.axes for widget, figura in recursos)
     assert janela_controlada.agendados == []
+
+
+def apertar_enter(entrada, tecla="<Return>"):
+    entrada.opcoes["ligacoes"][tecla](SimpleNamespace(widget=entrada))
+    raiz = entrada
+    while raiz.parent is not None:
+        raiz = raiz.parent
+    raiz.executar_agendado()
+
+
+def menu_exemplos(raiz):
+    return next(
+        opcoes["menu"]
+        for tipo, opcoes in raiz.opcoes["menu"].itens
+        if tipo == "cascade" and opcoes["label"] == "Exemplos"
+    )
+
+
+def escolher_exemplo(raiz, rotulo):
+    next(
+        opcoes
+        for tipo, opcoes in menu_exemplos(raiz).itens
+        if tipo == "command" and opcoes["label"] == rotulo
+    )["command"]()
+
+
+@pytest.mark.parametrize("tecla", ["<Return>", "<KP_Enter>"])
+@pytest.mark.parametrize("campo", ["Expressão", "Limite inferior", "Limite superior"])
+def test_enter_em_qualquer_campo_calcula(
+    janela_sem_tela, renderizacao_falha, campo, tecla
+):
+    encontrar_texto(janela_sem_tela, "Definida").invoke()
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    entrada_do_campo(janela_sem_tela, "Limite inferior").insert(0, "0")
+    entrada_do_campo(janela_sem_tela, "Limite superior").insert(0, "2")
+
+    apertar_enter(entrada_do_campo(janela_sem_tela, campo), tecla)
+
+    assert texto_visivel(janela_sem_tela, "8/3")
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "normal"
+
+
+def test_enter_mostra_erro_como_o_botao_calcular(janela_sem_tela):
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^^2")
+
+    apertar_enter(entrada_do_campo(janela_sem_tela, "Expressão"))
+
+    assert "Expressão" in erro_do_campo(janela_sem_tela, "Expressão").opcoes["text"]
+
+
+def test_preencher_substitui_tipo_expressao_e_limites(janela_sem_tela):
+    from src.ui.formulario import Formulario
+
+    raiz = RaizFalsa()
+    raiz.visivel = True
+    conteudo = WidgetFalso(raiz)
+    conteudo.visivel = True
+    formulario = Formulario(conteudo, raiz)
+
+    formulario.preencher("definida", "sen(x)", "0", "pi")
+
+    assert formulario.entradas() == ("definida", "sen(x)", "0", "pi")
+    assert visivel(entrada_do_campo(raiz, "Limite inferior"))
+    assert visivel(entrada_do_campo(raiz, "Limite superior"))
+    assert entrada_do_campo(raiz, "Limite superior").get() == "pi"
+
+    formulario.preencher("indefinida", "x^2")
+
+    assert formulario.entradas() == ("indefinida", "x^2", "", "")
+    assert not visivel(entrada_do_campo(raiz, "Limite inferior"))
+    assert not visivel(entrada_do_campo(raiz, "Limite superior"))
+
+
+def test_menu_exemplos_lista_todos_os_exemplos(janela_sem_tela):
+    from src.ui.exemplos import EXEMPLOS
+
+    itens = menu_exemplos(janela_sem_tela).itens
+    rotulos = [opcoes["label"] for tipo, opcoes in itens if tipo == "command"]
+
+    assert rotulos == [exemplo.rotulo for exemplo in EXEMPLOS]
+    assert [tipo for tipo, _opcoes in itens].count("separator") == 1
+
+
+def test_exemplo_definido_preenche_formulario_sem_calcular(
+    janela_sem_tela, renderizacao_falha
+):
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    botao(janela_sem_tela, "Calcular").invoke()
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+
+    escolher_exemplo(janela_sem_tela, "Definida: sen(x) de 0 a pi")
+
+    assert encontrar_texto(janela_sem_tela, "Definida").opcoes["variable"].get() == (
+        "definida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "sen(x)"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == "0"
+    assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "pi"
+    assert visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert not visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+    assert not texto_visivel(janela_sem_tela, "x**3/3 + C")
+    assert resultado_textual(janela_sem_tela).get("1.0", "end-1c") == ""
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
+    assert janela_sem_tela.despachante.tarefas == []
+    assert janela_sem_tela.despachante.respostas.empty()
+    assert estado_calculo(janela_sem_tela) == ""
+
+    botao(janela_sem_tela, "Calcular").invoke()
+    assert texto_visivel(janela_sem_tela, "2")
+
+
+def test_exemplo_indefinido_esconde_limites_e_mostra_faixa(janela_sem_tela):
+    escolher_exemplo(janela_sem_tela, "Definida: x^2 de 0 a 2")
+    escolher_exemplo(janela_sem_tela, "Indefinida: x*ln(x)")
+
+    assert encontrar_texto(janela_sem_tela, "Indefinida").opcoes["variable"].get() == (
+        "indefinida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "x*ln(x)"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == ""
+    assert not visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+    assert janela_sem_tela.despachante.tarefas == []
+    assert janela_sem_tela.despachante.respostas.empty()
