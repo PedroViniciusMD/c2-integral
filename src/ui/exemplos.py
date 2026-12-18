@@ -25,4 +25,6 @@ EXEMPLOS = (
     Exemplo("Definida: sen(x) de 0 a pi", "definida", "sen(x)", "0", "pi"),
     Exemplo("Definida: 1/raiz(x) de 0 a 1", "definida", "1/raiz(x)", "0", "1"),
     Exemplo("Definida: ln(x) de 1 a e", "definida", "ln(x)", "1", "e"),
+    Exemplo("Imprópria: 1/x^2 de 1 a ∞", "definida", "1/x^2", "1", "∞"),
+    Exemplo("Imprópria: e^(-x^2) de -∞ a ∞", "definida", "e^(-x^2)", "-∞", "∞"),
 )

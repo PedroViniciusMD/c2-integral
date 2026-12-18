@@ -896,6 +896,53 @@ def test_grafico_definido_usa_limites_e_oculta_faixa_editavel(
     assert texto_visivel(janela_sem_tela, "-8/3 ≈ -2,6667")
 
 
+def test_integral_impropria_mostra_resultado_grafico_finito_e_historico(
+    janela_sem_tela, monkeypatch
+):
+    from src.ui import painel_grafico, painel_resultado
+
+    figuras = []
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
+        lambda _area, figura: figuras.append(figura) or WidgetFalso(),
+    )
+    escolher_exemplo(janela_sem_tela, "Imprópria: 1/x^2 de 1 a ∞")
+    assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "∞"
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert resultado_textual(janela_sem_tela).get("1.0", "end-1c") == "1"
+    assert erro_do_campo(janela_sem_tela, "Mensagens").opcoes["text"] == ""
+    assert figuras[-1].axes[0].get_xlim() == (0.5, 11.0)
+    assert "a área continua até +∞ →" in [
+        texto.get_text() for texto in figuras[-1].axes[0].texts
+    ]
+    assert lista_historico(janela_sem_tela).linhas == ["∫ 1/x^2 dx, de 1 a ∞ = 1"]
+
+
+def test_integral_impropria_divergente_mostra_mensagem_propria(janela_sem_tela):
+    calcular(janela_sem_tela, "definida", "1/x", "1", "inf")
+
+    assert (
+        erro_do_campo(janela_sem_tela, "Mensagens").opcoes["text"]
+        == "A integral diverge."
+    )
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
+    assert lista_historico(janela_sem_tela).linhas == []
+
+
+def test_infinito_na_expressao_aparece_no_campo_expressao(janela_sem_tela):
+    calcular(janela_sem_tela, "definida", "x + oo", "0", "1")
+
+    assert (
+        "só pode ser usado nos limites"
+        in (erro_do_campo(janela_sem_tela, "Expressão").opcoes["text"])
+    )
+
+
 def test_falha_grafica_preserva_resultado_mathtext_e_copia(
     janela_sem_tela, monkeypatch
 ):
