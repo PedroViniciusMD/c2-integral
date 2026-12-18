@@ -82,6 +82,8 @@ Esse exemplo corresponde a ∫x² dx = x³/3 + C. O botão **Copiar** copia o re
 
 Outro exemplo: ao digitar `sen(x)` no campo **Expressão**, o resultado textual será `-cos(x) + C`.
 
+Na integral indefinida, o gráfico mostra a função digitada, f(x), em azul, e a primitiva calculada, F(x), em vermelho. Como a primitiva é definida a menos de uma constante, o gráfico usa C = 0, e a legenda indica `f(x)` e `F(x) (C = 0)`. Nos pontos em que F não existe ou não é real (por exemplo, `ln(x)` para x ≤ 0), a curva de F é interrompida. Se a primitiva usar funções que não podem ser avaliadas numericamente (como `Si(x)`, a primitiva de `sen(x)/x`), o gráfico mostra só f(x).
+
 ### Integral definida
 
 1. Selecione **Definida**. Os campos dos limites serão exibidos.

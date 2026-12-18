@@ -2,13 +2,18 @@ import pytest
 import sympy as sp
 from matplotlib.mathtext import MathTextParser
 
-from src.ui.interface import ResultadoIntegral, processar_integral_definida
+from src.ui.interface import (
+    ResultadoIntegral,
+    processar_integral_definida,
+    processar_integral_indefinida,
+)
 from src.ui.tarefas import (
     AVISO_NUMERICO,
     aviso_resultado,
     formatar_aproximado,
     mathtext_aproximado,
     mathtext_resultado,
+    preparar_grafico_tarefa,
     texto_para_copia,
     valor_aproximado,
 )
@@ -112,3 +117,22 @@ def test_sem_solucao_simbolica_formata_o_valor_numerico():
 
     assert item.numerico
     assert texto_para_copia(item) == "≈ 2,1975"
+
+
+def test_tarefa_do_grafico_indefinido_prepara_f_e_primitiva():
+    resultado = processar_integral_indefinida("sen(x)")
+
+    dados = preparar_grafico_tarefa(resultado, "indefinida", "-pi", "pi")
+
+    assert len(dados.trechos) == 1
+    assert len(dados.trechos_primitiva) == 1
+    assert (dados.esquerda, dados.direita) == (float(-sp.pi), float(sp.pi))
+
+
+def test_tarefa_do_grafico_definido_prepara_so_f():
+    resultado = processar_integral_definida("x^2", "0", "2")
+
+    dados = preparar_grafico_tarefa(resultado, "definida", "", "")
+
+    assert len(dados.trechos) == 1
+    assert dados.trechos_primitiva == ()

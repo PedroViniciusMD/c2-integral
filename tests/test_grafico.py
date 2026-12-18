@@ -16,6 +16,14 @@ from src.ui.interface import (
 )
 
 
+def _linhas_da_funcao(figura):
+    return [linha for linha in figura.axes[0].lines if linha.get_gid() == "f"]
+
+
+def _linhas_da_primitiva(figura):
+    return [linha for linha in figura.axes[0].lines if linha.get_gid() == "F"]
+
+
 def test_preparacao_numerica_nao_cria_figura(monkeypatch):
     from src.ui import grafico
 
@@ -35,8 +43,8 @@ def test_preparacao_numerica_nao_cria_figura(monkeypatch):
 
     assert figura.axes[0].get_xlim() == (-2, 2)
     assert np.allclose(
-        figura.axes[0].lines[0].get_ydata(),
-        figura.axes[0].lines[0].get_xdata() ** 2,
+        _linhas_da_funcao(figura)[0].get_ydata(),
+        _linhas_da_funcao(figura)[0].get_xdata() ** 2,
     )
     figura.clear()
 
@@ -46,7 +54,7 @@ def test_grafico_indefinido_usa_funcao_original_e_faixa_inicial():
     resultado = ResultadoIntegral(x**2, x**3 / 3)
 
     figura = criar_figura(resultado, validar_faixa("-10", "10"))
-    linha = figura.axes[0].lines[0]
+    linha = _linhas_da_funcao(figura)[0]
 
     assert figura.axes[0].get_xlim() == (-10, 10)
     assert np.isclose(linha.get_ydata()[0], 100)
@@ -80,7 +88,7 @@ def test_grafico_de_funcao_constante_tem_amostras_em_toda_faixa():
     figura = criar_figura(
         ResultadoIntegral(sp.Integer(3), 3 * sp.Symbol("x")), validar_faixa("-2", "2")
     )
-    linha = figura.axes[0].lines[0]
+    linha = _linhas_da_funcao(figura)[0]
 
     assert len(linha.get_xdata()) == len(linha.get_ydata())
     assert np.all(linha.get_ydata() == 3)
@@ -93,7 +101,7 @@ def test_amostras_complexas_nao_sao_convertidas_em_reais():
         ResultadoIntegral(sp.sqrt(x), 2 * x ** sp.Rational(3, 2) / 3),
         validar_faixa("-1", "1"),
     )
-    linha = figura.axes[0].lines[0]
+    linha = _linhas_da_funcao(figura)[0]
     valores_x = np.asarray(linha.get_xdata())
     valores_y = np.asarray(linha.get_ydata())
 
@@ -108,7 +116,7 @@ def test_amostra_infinita_nao_e_desenhada_como_ponto_valido():
         ResultadoIntegral(1 / x, sp.log(sp.Abs(x))),
         validar_faixa("-1", "1"),
     )
-    trechos = figura.axes[0].lines
+    trechos = _linhas_da_funcao(figura)
 
     assert len(trechos) == 2
     assert all(np.isfinite(linha.get_ydata()).all() for linha in trechos)
@@ -248,7 +256,7 @@ def test_polo_fora_da_malha_nao_liga_lados_da_curva():
     resultado = ResultadoIntegral(1 / (x - polo), sp.log(sp.Abs(x - polo)))
 
     figura = criar_figura(resultado, validar_faixa("0", "1"))
-    trechos = [np.asarray(linha.get_xdata()) for linha in figura.axes[0].lines]
+    trechos = [np.asarray(linha.get_xdata()) for linha in _linhas_da_funcao(figura)]
 
     assert len(trechos) == 2
     assert all(
@@ -271,7 +279,7 @@ def test_assintotas_conhecidas_separam_a_curva(expressao, esquerda, direita, pol
     resultado = ResultadoIntegral(expressao(x), sp.Integer(0))
 
     figura = criar_figura(resultado, validar_faixa(esquerda, direita))
-    trechos = [np.asarray(linha.get_xdata()) for linha in figura.axes[0].lines]
+    trechos = [np.asarray(linha.get_xdata()) for linha in _linhas_da_funcao(figura)]
 
     assert len(trechos) == 2
     assert np.max(trechos[0]) < polo
@@ -288,7 +296,7 @@ def test_dominio_parcial_nao_desenha_x_negativo(expressao, inicio_valido):
     resultado = ResultadoIntegral(expressao(x), sp.Integer(0))
 
     figura = criar_figura(resultado, validar_faixa("-2", "2"))
-    trechos = figura.axes[0].lines
+    trechos = _linhas_da_funcao(figura)
     amostras_x = np.asarray(trechos[0].get_xdata())
 
     assert len(trechos) == 1
@@ -309,9 +317,9 @@ def test_funcoes_continuas_nao_recebem_cortes_artificiais(expressao):
 
     figura = criar_figura(resultado, validar_faixa("-1", "1"))
 
-    assert len(figura.axes[0].lines) == 1
-    assert np.min(figura.axes[0].lines[0].get_xdata()) == -1
-    assert np.max(figura.axes[0].lines[0].get_xdata()) == 1
+    assert len(_linhas_da_funcao(figura)) == 1
+    assert np.min(_linhas_da_funcao(figura)[0].get_xdata()) == -1
+    assert np.max(_linhas_da_funcao(figura)[0].get_xdata()) == 1
     figura.clear()
 
 
@@ -351,7 +359,7 @@ def test_falha_da_analise_simbolica_usa_sondagem_numerica(sem_analise_simbolica,
     resultado = ResultadoIntegral(1 / (x - polo), sp.Integer(0))
 
     figura = criar_figura(resultado, validar_faixa("0", "1"))
-    trechos = [np.asarray(linha.get_xdata()) for linha in figura.axes[0].lines]
+    trechos = [np.asarray(linha.get_xdata()) for linha in _linhas_da_funcao(figura)]
 
     assert len(trechos) == 2
     assert np.max(trechos[0]) < float(polo)
@@ -374,7 +382,7 @@ def test_falha_simbolica_mantem_polos_amostrados_separados(
     resultado = ResultadoIntegral(expressao(x), sp.Integer(0))
 
     figura = criar_figura(resultado, validar_faixa(esquerda, direita))
-    trechos = [np.asarray(linha.get_xdata()) for linha in figura.axes[0].lines]
+    trechos = [np.asarray(linha.get_xdata()) for linha in _linhas_da_funcao(figura)]
 
     assert len(trechos) == 2
     assert np.max(trechos[0]) < polo
@@ -390,7 +398,7 @@ def test_sondagem_conservadora_preserva_crescimento_continuo(sem_analise_simboli
 
     figura = criar_figura(resultado, validar_faixa("-1", "1"))
 
-    assert len(figura.axes[0].lines) == 1
+    assert len(_linhas_da_funcao(figura)) == 1
     figura.clear()
 
 
@@ -403,9 +411,9 @@ def test_sondagem_nao_corta_transicao_continua_estreita(sem_analise_simbolica):
 
     figura = criar_figura(resultado, validar_faixa("0", "1"))
 
-    assert len(figura.axes[0].lines) == 1
-    assert np.min(figura.axes[0].lines[0].get_xdata()) == 0
-    assert np.max(figura.axes[0].lines[0].get_xdata()) == 1
+    assert len(_linhas_da_funcao(figura)) == 1
+    assert np.min(_linhas_da_funcao(figura)[0].get_xdata()) == 0
+    assert np.max(_linhas_da_funcao(figura)[0].get_xdata()) == 1
     figura.clear()
 
 
@@ -414,7 +422,7 @@ def test_sondagem_numerica_descarta_amostras_complexas(sem_analise_simbolica):
     resultado = ResultadoIntegral(sp.sqrt(x), sp.Integer(0))
 
     figura = criar_figura(resultado, validar_faixa("-1", "1"))
-    trechos = figura.axes[0].lines
+    trechos = _linhas_da_funcao(figura)
 
     assert len(trechos) == 1
     assert np.min(trechos[0].get_xdata()) == 0
@@ -451,4 +459,111 @@ def test_singularidade_integravel_fora_da_malha_separa_curva_e_sombreado():
         or np.min(caminho.vertices[:, 0]) > float(polo)
         for caminho in caminhos
     )
+    figura.clear()
+
+
+def test_indefinida_amostra_funcao_e_primitiva():
+    resultado = processar_integral_indefinida("x^2")
+
+    dados = preparar_dados_grafico(resultado, validar_faixa("-2", "2"))
+
+    assert len(dados.trechos) == 1
+    assert len(dados.trechos_primitiva) == 1
+    pontos, valores = dados.trechos_primitiva[0]
+    assert pontos[0] == -2 and pontos[-1] == 2
+    assert np.allclose(valores, pontos**3 / 3)
+
+
+def test_definida_nao_amostra_primitiva():
+    dados = preparar_dados_grafico(processar_integral_definida("x^2", "0", "2"))
+
+    assert dados.trechos_primitiva == ()
+
+
+@pytest.mark.parametrize(
+    "primitiva",
+    [
+        lambda x: sp.Integral(x**x, x),
+        lambda x: x + sp.Integral(sp.exp(x**3), x),
+        lambda x: sp.Si(x),
+        lambda x: sp.sqrt(x - 10),
+    ],
+    ids=["integral", "integral-parcial", "sem-numpy", "sem-valores-reais"],
+)
+def test_primitiva_que_nao_pode_ser_desenhada_fica_de_fora(primitiva):
+    x = sp.Symbol("x")
+    resultado = ResultadoIntegral(x**2, primitiva(x))
+
+    dados = preparar_dados_grafico(resultado, (-2, 2))
+    figura = montar_figura(dados)
+
+    assert len(dados.trechos) == 1
+    assert dados.trechos_primitiva == ()
+    assert len(_linhas_da_funcao(figura)) == 1
+    assert _linhas_da_primitiva(figura) == []
+    assert figura.axes[0].get_legend() is None
+    figura.clear()
+
+
+def test_falha_ao_amostrar_primitiva_mantem_grafico_de_f(monkeypatch):
+    from src.ui import grafico
+
+    lambdify_original = sp.lambdify
+    x = sp.Symbol("x")
+    primitiva = x**3 / 3
+
+    def lambdify_falho(variavel, expressao, **opcoes):
+        if expressao == primitiva:
+            raise RuntimeError("falha simulada")
+        return lambdify_original(variavel, expressao, **opcoes)
+
+    monkeypatch.setattr(grafico.sp, "lambdify", lambdify_falho)
+    dados = preparar_dados_grafico(ResultadoIntegral(x**2, primitiva), (-2, 2))
+
+    assert len(dados.trechos) == 1
+    assert dados.trechos_primitiva == ()
+
+
+def test_primitiva_descontinua_e_separada_no_polo():
+    x = sp.Symbol("x")
+    resultado = ResultadoIntegral(1 / x**2, -1 / x)
+
+    dados = preparar_dados_grafico(resultado, (-1, 1))
+
+    assert len(dados.trechos_primitiva) == 2
+    (pontos_esquerda, _), (pontos_direita, _) = dados.trechos_primitiva
+    assert np.max(pontos_esquerda) < 0
+    assert np.min(pontos_direita) > 0
+    assert all(np.isfinite(valores).all() for _, valores in dados.trechos_primitiva)
+
+
+def test_trecho_complexo_da_primitiva_nao_e_desenhado():
+    resultado = processar_integral_indefinida("1/x")
+
+    dados = preparar_dados_grafico(resultado, (-2, 2))
+
+    assert len(dados.trechos) == 2
+    assert len(dados.trechos_primitiva) == 1
+    pontos, valores = dados.trechos_primitiva[0]
+    assert np.min(pontos) > 0
+    assert np.isfinite(valores).all()
+
+
+def test_figura_indefinida_tem_cores_e_legenda_de_f_e_primitiva():
+    x = sp.Symbol("x")
+    dados = preparar_dados_grafico(ResultadoIntegral(1 / x**2, -1 / x), (-1, 1))
+
+    figura = montar_figura(dados)
+    linhas_f = _linhas_da_funcao(figura)
+    linhas_primitiva = _linhas_da_primitiva(figura)
+    legenda = figura.axes[0].get_legend()
+
+    assert len(linhas_f) == 2
+    assert len(linhas_primitiva) == 2
+    assert {linha.get_color() for linha in linhas_f} == {"tab:blue"}
+    assert {linha.get_color() for linha in linhas_primitiva} == {"tab:red"}
+    assert [texto.get_text() for texto in legenda.get_texts()] == [
+        "f(x)",
+        "F(x) (C = 0)",
+    ]
     figura.clear()

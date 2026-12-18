@@ -10,6 +10,11 @@ from sympy.calculus.util import continuous_domain, singularities
 from src.core.parser import parse_limite
 from src.core.validation import validar_limite
 
+COR_FUNCAO = "tab:blue"
+COR_PRIMITIVA = "tab:red"
+ROTULO_FUNCAO = "f(x)"
+ROTULO_PRIMITIVA = "F(x) (C = 0)"
+
 
 @dataclass(frozen=True)
 class DadosGrafico:
@@ -20,6 +25,7 @@ class DadosGrafico:
     trechos: tuple
     limites: tuple | None
     orientacao_invertida: bool
+    trechos_primitiva: tuple = ()
 
 
 def validar_faixa(esquerda_texto, direita_texto):
@@ -144,27 +150,13 @@ def _trechos_numericos(funcao, pontos, sondar_polos=False):
     return trechos
 
 
-def preparar_dados_grafico(resultado, faixa=None):
-    """Amostra a função original sem criar recursos Matplotlib."""
-    if faixa is None:
-        faixa = faixa_definida(resultado)
-    esquerda, direita = map(float, faixa)
-    if not np.isfinite([esquerda, direita]).all() or esquerda >= direita:
-        raise ValueError("A faixa do gráfico deve ser finita e crescente.")
-
-    intervalos, analise_completa = _intervalos_continuos(
-        resultado.expressao, esquerda, direita
-    )
-    malhas = [np.linspace(esquerda, direita, 401)]
-    limites = None
-    if resultado.limite_inferior is not None:
-        limites = _extremos_definidos(resultado)
-        if limites[0] < limites[1]:
-            malhas.append(np.linspace(*limites, 401))
+def _trechos_da_expressao(expressao, esquerda, direita, malhas_extras=()):
+    intervalos, analise_completa = _intervalos_continuos(expressao, esquerda, direita)
+    malhas = [np.linspace(esquerda, direita, 401), *malhas_extras]
     for intervalo in intervalos:
         malhas.append(np.linspace(float(intervalo.start), float(intervalo.end), 401))
     malha = np.unique(np.concatenate(malhas))
-    funcao = sp.lambdify(sp.Symbol("x"), resultado.expressao, modules="numpy")
+    funcao = sp.lambdify(sp.Symbol("x"), expressao, modules="numpy")
     trechos = []
     for intervalo in intervalos:
         inicio, fim = float(intervalo.start), float(intervalo.end)
@@ -174,8 +166,41 @@ def preparar_dados_grafico(resultado, faixa=None):
         trechos.extend(
             _trechos_numericos(funcao, malha[dentro], sondar_polos=not analise_completa)
         )
-    if not any(len(pontos) for pontos, _valores in trechos):
+    return [(pontos, valores) for pontos, valores in trechos if len(pontos)]
+
+
+def _trechos_primitiva(primitiva, esquerda, direita):
+    """Amostra F(x) com C = 0; sem amostras válidas, o gráfico fica só com f."""
+    if primitiva.has(sp.Integral):
+        return ()
+    try:
+        return tuple(_trechos_da_expressao(primitiva, esquerda, direita))
+    except Exception:  # noqa: BLE001 - F é opcional e não pode quebrar o gráfico
+        return ()
+
+
+def preparar_dados_grafico(resultado, faixa=None):
+    """Amostra f(x), e F(x) na indefinida, sem criar recursos Matplotlib."""
+    if faixa is None:
+        faixa = faixa_definida(resultado)
+    esquerda, direita = map(float, faixa)
+    if not np.isfinite([esquerda, direita]).all() or esquerda >= direita:
+        raise ValueError("A faixa do gráfico deve ser finita e crescente.")
+
+    malhas_extras = []
+    limites = None
+    if resultado.limite_inferior is not None:
+        limites = _extremos_definidos(resultado)
+        if limites[0] < limites[1]:
+            malhas_extras.append(np.linspace(*limites, 401))
+    trechos = _trechos_da_expressao(
+        resultado.expressao, esquerda, direita, malhas_extras
+    )
+    if not trechos:
         raise ValueError("Não há valores reais finitos nessa faixa.")
+    trechos_primitiva = ()
+    if resultado.limite_inferior is None:
+        trechos_primitiva = _trechos_primitiva(resultado.resultado, esquerda, direita)
     return DadosGrafico(
         esquerda,
         direita,
@@ -183,6 +208,7 @@ def preparar_dados_grafico(resultado, faixa=None):
         limites,
         resultado.limite_inferior is not None
         and resultado.limite_inferior > resultado.limite_superior,
+        trechos_primitiva,
     )
 
 
@@ -192,8 +218,26 @@ def montar_figura(dados):
     try:
         eixo = figura.add_subplot(111)
         trechos = dados.trechos
-        for pontos, valores in trechos:
-            eixo.plot(pontos, valores)
+        com_primitiva = bool(dados.trechos_primitiva)
+        for indice, (pontos, valores) in enumerate(trechos):
+            if com_primitiva:
+                eixo.plot(
+                    pontos,
+                    valores,
+                    color=COR_FUNCAO,
+                    label=ROTULO_FUNCAO if indice == 0 else "_nolegend_",
+                    gid="f",
+                )
+            else:
+                eixo.plot(pontos, valores, gid="f")
+        for indice, (pontos, valores) in enumerate(dados.trechos_primitiva):
+            eixo.plot(
+                pontos,
+                valores,
+                color=COR_PRIMITIVA,
+                label=ROTULO_PRIMITIVA if indice == 0 else "_nolegend_",
+                gid="F",
+            )
         eixo.set_xlim(dados.esquerda, dados.direita)
         limites = dados.limites
         if limites is not None:
@@ -238,7 +282,11 @@ def montar_figura(dados):
             if dados.orientacao_invertida:
                 eixo.set_title("Integração: direita para a esquerda", fontsize=10)
         eixo.set_xlabel("x")
-        eixo.set_ylabel("f(x)")
+        if com_primitiva:
+            eixo.set_ylabel("y")
+            eixo.legend(loc="best", fontsize=8)
+        else:
+            eixo.set_ylabel("f(x)")
         eixo.grid(True)
         figura.tight_layout()
         return figura

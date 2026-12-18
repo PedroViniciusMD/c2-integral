@@ -10,6 +10,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Na integral definida com resultado exato, o valor aproximado com 5 algarismos significativos aparece junto, como `8/3 ≈ 2,6667`. Resultados inteiros ou já decimais não são repetidos.
 - Integral definida sem solução simbólica passa a ser calculada por integração numérica, com o aviso "Sem solução simbólica. Valor numérico aproximado:". Se a integração não convergir, aparece uma mensagem de erro em vez de um número.
+- Na integral indefinida, o gráfico mostra também a primitiva F(x) (com C = 0) junto com f(x), em outra cor e com legenda. Quando F não pode ser desenhada, o gráfico mostra só f(x).
 
 ## [0.2.0] - 2026-12-18
 
