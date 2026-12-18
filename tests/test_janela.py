@@ -1,7 +1,11 @@
+import multiprocessing
 import os
+import pickle
 import runpy
 import subprocess
 import sys
+import time
+from pathlib import Path
 from queue import Queue
 from threading import Event, get_ident
 from types import SimpleNamespace
@@ -241,7 +245,7 @@ class DespachanteFalso:
             tarefa for tarefa in self.tarefas if tarefa[1] == self.versoes[tarefa[0]]
         ]
 
-    def enviar(self, tipo, operacao, argumentos, invalidar=()):
+    def enviar(self, tipo, operacao, argumentos, invalidar=(), em_processo=False):
         self.invalidar(*invalidar, tipo)
         identificador = self.versoes[tipo]
         self.tarefas.append((tipo, identificador, operacao, argumentos))
@@ -462,15 +466,24 @@ def test_alternar_tipo_preserva_expressao_e_limites_digitados(janela_sem_tela):
     assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "pi"
 
 
-def test_executar_main_inicia_uma_janela(monkeypatch):
+def test_executar_main_inicia_uma_janela_depois_do_freeze_support(monkeypatch):
     from src.ui import janela
 
-    aberturas = []
-    monkeypatch.setattr(janela, "abrir_janela", lambda: aberturas.append(True))
+    chamadas = []
+    monkeypatch.setattr(
+        multiprocessing, "freeze_support", lambda: chamadas.append("freeze")
+    )
+    monkeypatch.setattr(janela, "abrir_janela", lambda: chamadas.append("abrir"))
 
     runpy.run_module("main", run_name="__main__")
 
-    assert aberturas == [True]
+    assert chamadas == ["freeze", "abrir"]
+
+
+def test_main_chama_freeze_support_antes_de_importar_a_interface():
+    codigo = (Path(__file__).parents[1] / "main.py").read_text(encoding="utf-8")
+
+    assert codigo.index("freeze_support()") < codigo.index("src.ui")
 
 
 def test_calcular_indefinida_mostra_resultado_e_permite_copiar(
@@ -1299,14 +1312,10 @@ def test_despachante_invalida_resposta_de_trabalho_em_execucao(tipo):
         despachante.fechar()
 
 
-def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
-    from src.ui import painel_grafico, painel_resultado, tarefas
-    from src.ui.despachante import Despachante
+def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch, tmp_path):
+    from src.ui import painel_grafico, painel_resultado
 
     identificador_principal = get_ident()
-    iniciou = Event()
-    liberar = Event()
-    processar = tarefas.processar_integral_indefinida
     obter_variavel = VariavelFalsa.get
     configurar_widget = WidgetFalso.config
 
@@ -1318,43 +1327,22 @@ def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
         assert get_ident() == identificador_principal
         return configurar_widget(widget, **opcoes)
 
-    def calculo_controlado(expressao):
-        assert get_ident() != identificador_principal
-        iniciou.set()
-        assert liberar.wait(timeout=10)
-        return processar(expressao)
-
     monkeypatch.setattr(VariavelFalsa, "get", obter_na_thread_principal)
     monkeypatch.setattr(WidgetFalso, "config", configurar_na_thread_principal)
-    monkeypatch.setattr(tarefas, "processar_integral_indefinida", calculo_controlado)
-
-    class DespachanteRealRastreado(Despachante):
-        instancia = None
-
-        def __init__(self):
-            super().__init__()
-            type(self).instancia = self
-
-    raiz = montar_janela_falsa(monkeypatch, DespachanteRealRastreado)
+    raiz = janela_com_processo(monkeypatch)
     monkeypatch.setattr(
         painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
     )
     monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     try:
-        entrada_do_campo(raiz, "Expressão").insert(0, "x^2")
+        entrada_do_campo(raiz, "Expressão").insert(0, f"espera:{tmp_path}")
         botao(raiz, "Calcular").invoke()
-        assert iniciou.wait(timeout=10)
+        assert aguardar(lambda: pids_iniciados(tmp_path))
         raiz.executar_agendado()
-        assert encontrar_nome(raiz, "estado_calculo").opcoes["text"] == (
-            "Calculando..."
-        )
-        liberar.set()
-        resposta = raiz.despachante.respostas.get(timeout=10)
-        raiz.despachante.respostas.put(resposta)
-        raiz.executar_agendado()
-        assert texto_visivel(raiz, "x**3/3 + C")
+        assert estado_calculo(raiz) == "Calculando..."
+        (tmp_path / "liberar").touch()
+        assert processar_ate(raiz, lambda: texto_visivel(raiz, "x**3/3 + C"))
     finally:
-        liberar.set()
         raiz.protocolos["WM_DELETE_WINDOW"]()
 
 
@@ -1546,3 +1534,315 @@ def test_exemplo_indefinido_esconde_limites_e_mostra_faixa(janela_sem_tela):
     assert visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
     assert janela_sem_tela.despachante.tarefas == []
     assert janela_sem_tela.despachante.respostas.empty()
+
+
+# --- Cálculo em processo separado: cancelar, tempo esgotado e novo cálculo ---
+
+TEMPO_LIMITE_TESTE = 1.0
+TEMPO_LIMITE_FOLGADO = 60.0
+
+
+def tarefa_de_teste(tipo, expressao, inferior, superior):
+    """Roda no processo de cálculo no lugar de ``calcular_tarefa``.
+
+    ``lento:<pasta>`` simula um cálculo que nunca termina e ocupa a CPU;
+    ``espera:<pasta>`` espera o arquivo ``liberar`` e então calcula ``x^2``.
+    Nos dois casos, o PID do processo é registrado na pasta.
+    """
+    from src.ui.tarefas import calcular_tarefa
+
+    modo, _, pasta = expressao.partition(":")
+    if modo in ("lento", "espera"):
+        pasta = Path(pasta)
+        (pasta / f"{os.getpid()}.pid").touch()
+        while modo == "lento" or not (pasta / "liberar").exists():
+            if modo == "espera":
+                time.sleep(0.01)
+        expressao = "x^2"
+    return calcular_tarefa(tipo, expressao, inferior, superior)
+
+
+def pid_do_processo(_argumento):
+    return os.getpid()
+
+
+def aguardar(condicao, limite=30):
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim:
+        if condicao():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def pids_iniciados(pasta):
+    return [int(arquivo.stem) for arquivo in sorted(pasta.glob("*.pid"))]
+
+
+def processo_ativo(pid):
+    return pid in {filho.pid for filho in multiprocessing.active_children()}
+
+
+def processar_ate(raiz, condicao, limite=30):
+    def verificar():
+        raiz.executar_agendado()
+        return condicao()
+
+    return aguardar(verificar, limite)
+
+
+def janela_com_processo(monkeypatch, tempo_limite=TEMPO_LIMITE_FOLGADO):
+    from src.ui import controlador
+    from src.ui.despachante import Despachante
+
+    class DespachanteReal(Despachante):
+        instancia = None
+
+        def __init__(self):
+            super().__init__(tempo_limite=tempo_limite)
+            type(self).instancia = self
+
+    monkeypatch.setattr(controlador, "calcular_tarefa", tarefa_de_teste)
+    return montar_janela_falsa(monkeypatch, DespachanteReal)
+
+
+@pytest.fixture
+def janela_real(monkeypatch):
+    from src.ui import painel_grafico, painel_resultado
+
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
+    raiz = janela_com_processo(monkeypatch)
+    yield raiz
+    if not getattr(raiz, "destruido", False):
+        raiz.protocolos["WM_DELETE_WINDOW"]()
+
+
+def test_tempo_limite_fica_numa_constante_unica():
+    from src.ui import despachante
+
+    assert despachante.TEMPO_LIMITE_CALCULO == 10
+    assert despachante.Despachante.__init__.__defaults__ == (
+        despachante.TEMPO_LIMITE_CALCULO,
+    )
+    assert despachante.mensagem_tempo_esgotado(10.0) == (
+        "Tempo esgotado: o cálculo passou de 10 s e foi interrompido."
+    )
+    assert "0,5 s" in despachante.mensagem_tempo_esgotado(0.5)
+
+
+def test_cancelar_habilitado_somente_durante_o_calculo(janela_controlada):
+    cancelar = botao(janela_controlada, "Cancelar")
+    assert cancelar.opcoes["state"] == "disabled"
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+
+    botao(janela_controlada, "Calcular").invoke()
+    assert cancelar.opcoes["state"] == "normal"
+
+    janela_controlada.despachante.executar_proxima()
+    janela_controlada.executar_agendado()
+    assert cancelar.opcoes["state"] == "disabled"
+
+
+def test_cancelar_descarta_resposta_e_mostra_mensagem(janela_controlada):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    tarefa = janela_controlada.despachante.tarefas.pop(0)
+
+    botao(janela_controlada, "Cancelar").invoke()
+    janela_controlada.despachante.concluir(tarefa)
+    janela_controlada.executar_agendado()
+
+    assert erro_do_campo(janela_controlada, "Mensagens").opcoes["text"] == (
+        "Cálculo cancelado."
+    )
+    assert estado_calculo(janela_controlada) == ""
+    assert resultado_textual(janela_controlada).get("1.0", "end-1c") == ""
+    assert botao(janela_controlada, "Cancelar").opcoes["state"] == "disabled"
+    assert botao(janela_controlada, "Copiar").opcoes["state"] == "disabled"
+    assert janela_controlada.agendados == []
+
+
+def test_calculo_envia_tarefa_para_processo_separado(janela_controlada):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    enviados = []
+    original = janela_controlada.despachante.enviar
+    janela_controlada.despachante.enviar = lambda *args, **opcoes: (
+        enviados.append(opcoes) or original(*args, **opcoes)
+    )
+
+    botao(janela_controlada, "Calcular").invoke()
+
+    assert enviados[0]["em_processo"] is True
+
+
+def test_cancelar_encerra_o_processo_e_permite_novo_calculo(janela_real, tmp_path):
+    entrada = entrada_do_campo(janela_real, "Expressão")
+    entrada.insert(0, f"lento:{tmp_path}")
+    botao(janela_real, "Calcular").invoke()
+    assert aguardar(lambda: pids_iniciados(tmp_path))
+    (pid,) = pids_iniciados(tmp_path)
+    assert processo_ativo(pid)
+    assert botao(janela_real, "Cancelar").opcoes["state"] == "normal"
+
+    botao(janela_real, "Cancelar").invoke()
+
+    assert erro_do_campo(janela_real, "Mensagens").opcoes["text"] == (
+        "Cálculo cancelado."
+    )
+    assert estado_calculo(janela_real) == ""
+    assert botao(janela_real, "Cancelar").opcoes["state"] == "disabled"
+    assert aguardar(lambda: not processo_ativo(pid))
+
+    entrada.insert(0, "x^2")
+    botao(janela_real, "Calcular").invoke()
+    assert processar_ate(janela_real, lambda: texto_visivel(janela_real, "x**3/3 + C"))
+    assert erro_do_campo(janela_real, "Mensagens").opcoes["text"] == ""
+
+
+def test_tempo_esgotado_encerra_o_processo_e_avisa(monkeypatch, tmp_path):
+    raiz = janela_com_processo(monkeypatch, tempo_limite=TEMPO_LIMITE_TESTE)
+    try:
+        entrada_do_campo(raiz, "Expressão").insert(0, f"lento:{tmp_path}")
+        inicio = time.monotonic()
+        botao(raiz, "Calcular").invoke()
+
+        assert processar_ate(raiz, lambda: estado_calculo(raiz) == "")
+        assert time.monotonic() - inicio >= TEMPO_LIMITE_TESTE
+        assert erro_do_campo(raiz, "Mensagens").opcoes["text"] == (
+            "Tempo esgotado: o cálculo passou de 1 s e foi interrompido."
+        )
+        assert botao(raiz, "Cancelar").opcoes["state"] == "disabled"
+        assert botao(raiz, "Copiar").opcoes["state"] == "disabled"
+        assert aguardar(
+            lambda: not any(processo_ativo(pid) for pid in pids_iniciados(tmp_path))
+        )
+    finally:
+        raiz.protocolos["WM_DELETE_WINDOW"]()
+
+
+def test_novo_calculo_durante_outro_encerra_o_anterior(janela_real, tmp_path):
+    entrada = entrada_do_campo(janela_real, "Expressão")
+    entrada.insert(0, f"lento:{tmp_path}")
+    botao(janela_real, "Calcular").invoke()
+    assert aguardar(lambda: pids_iniciados(tmp_path))
+    (antigo,) = pids_iniciados(tmp_path)
+
+    botao(janela_real, "Calcular").invoke()
+
+    assert aguardar(lambda: len(pids_iniciados(tmp_path)) == 2)
+    (novo,) = set(pids_iniciados(tmp_path)) - {antigo}
+    assert aguardar(lambda: not processo_ativo(antigo))
+    assert processo_ativo(novo)
+    assert estado_calculo(janela_real) == "Calculando..."
+    assert erro_do_campo(janela_real, "Mensagens").opcoes["text"] == ""
+
+    entrada.insert(0, "x^2")
+    botao(janela_real, "Calcular").invoke()
+
+    assert processar_ate(janela_real, lambda: texto_visivel(janela_real, "x**3/3 + C"))
+    assert aguardar(lambda: not processo_ativo(novo))
+    assert processar_ate(janela_real, lambda: estado_calculo(janela_real) == "")
+
+
+@pytest.mark.parametrize("acao", ["limpar", "exemplo", "enter", "fechar"])
+def test_limpar_saida_ou_fechar_encerra_processo_em_andamento(
+    janela_real, tmp_path, acao
+):
+    entrada = entrada_do_campo(janela_real, "Expressão")
+    entrada.insert(0, f"lento:{tmp_path}")
+    botao(janela_real, "Calcular").invoke()
+    assert aguardar(lambda: pids_iniciados(tmp_path))
+    (pid,) = pids_iniciados(tmp_path)
+
+    if acao in ("limpar", "exemplo"):
+        if acao == "limpar":
+            entrada.insert(0, "x")
+        else:
+            escolher_exemplo(janela_real, "Indefinida: x*ln(x)")
+        assert botao(janela_real, "Cancelar").opcoes["state"] == "disabled"
+        assert estado_calculo(janela_real) == ""
+    elif acao == "enter":
+        apertar_enter(entrada)
+        assert aguardar(lambda: len(pids_iniciados(tmp_path)) == 2)
+        assert botao(janela_real, "Cancelar").opcoes["state"] == "normal"
+    else:
+        janela_real.protocolos["WM_DELETE_WINDOW"]()
+        assert janela_real.destruido
+
+    assert aguardar(lambda: not processo_ativo(pid))
+
+
+def test_processo_de_calculo_e_reaproveitado_e_fechado_ao_sair():
+    from src.ui.despachante import Despachante
+
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar("calculo", pid_do_processo, (1,), em_processo=True)
+        primeira = despachante.respostas.get(timeout=30)
+        despachante.enviar("calculo", pid_do_processo, (2,), em_processo=True)
+        segunda = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    pid = primeira[2]
+    assert pid != os.getpid()
+    assert segunda[2] == pid
+    assert aguardar(lambda: not processo_ativo(pid))
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "resultado", "inferior"),
+    [
+        (("indefinida", "sen(x)*x", "", ""), "-x*cos(x) + sin(x)", None),
+        (("definida", "1/raiz(x)", "0", "1"), "2", "0"),
+    ],
+)
+def test_entrada_e_resultado_do_calculo_passam_por_pickle(
+    argumentos, resultado, inferior
+):
+    import sympy as sp
+
+    from src.ui.despachante import Despachante
+    from src.ui.interface import ResultadoIntegral
+    from src.ui.tarefas import calcular_tarefa
+
+    local = calcular_tarefa(*argumentos)
+    assert pickle.loads(pickle.dumps(argumentos)) == argumentos
+    assert pickle.loads(pickle.dumps(local)) == local
+
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar("calculo", calcular_tarefa, argumentos, em_processo=True)
+        _tipo, _id, resposta, erro = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    assert erro is None
+    assert resposta == local
+    assert isinstance(resposta[0], ResultadoIntegral)
+    assert resposta[0].resultado == sp.sympify(resultado)
+    assert resposta[0].limite_inferior == (
+        None if inferior is None else sp.sympify(inferior)
+    )
+
+
+def test_erro_do_processo_mantem_mensagem_e_campo():
+    from src.ui.despachante import Despachante
+    from src.ui.tarefas import calcular_tarefa
+
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar(
+            "calculo", calcular_tarefa, ("definida", "x", "1+", "2"), em_processo=True
+        )
+        _tipo, _id, resposta, erro = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    mensagem, campo = erro
+    assert resposta is None
+    assert "Limite inválido" in mensagem
+    assert campo is not None

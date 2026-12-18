@@ -9,6 +9,8 @@ from queue import Empty
 
 from src.ui.tarefas import calcular_tarefa, preparar_grafico_tarefa
 
+MENSAGEM_CANCELADO = "Cálculo cancelado."
+
 
 class Controlador:
     def __init__(self, raiz, formulario, acoes, resultado, grafico, despachante):
@@ -27,6 +29,7 @@ class Controlador:
 
     def _atualizar_estado(self):
         self._acoes.mostrar_progresso(self._calculo_pendente or self._grafico_pendente)
+        self._acoes.permitir_cancelar(self._calculo_pendente)
 
     def _agendar_respostas(self):
         if not self._encerrada and self._agendamento is None:
@@ -75,10 +78,21 @@ class Controlador:
             calcular_tarefa,
             self._formulario.entradas(),
             invalidar=("grafico",),
+            em_processo=True,
         )
         self._calculo_pendente = True
         self._atualizar_estado()
         self._agendar_respostas()
+
+    def cancelar(self):
+        """Encerra o cálculo em andamento; o processo dele é finalizado."""
+        if not self._calculo_pendente:
+            return
+        self._despachante.invalidar("calculo")
+        self._calculo_pendente = False
+        self._resultado.mostrar_mensagem(MENSAGEM_CANCELADO)
+        self._atualizar_estado()
+        self._parar_consulta_se_ocioso()
 
     def _receber_calculo(self, resposta, erro):
         self._calculo_pendente = False
