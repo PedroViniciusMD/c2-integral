@@ -8,7 +8,7 @@ para que o texto nunca fique diferente do que a calculadora aceita.
 import sympy as sp
 
 from src import __version__
-from src.core.parser import nomes_em_portugues, variaveis_permitidas
+from src.core.parser import INFINITO, nomes_em_portugues, variaveis_permitidas
 from src.ui.despachante import TEMPO_LIMITE_CALCULO
 from src.ui.historico import LIMITE_HISTORICO
 
@@ -78,6 +78,15 @@ def constantes_aceitas():
     ]
 
 
+def infinitos_aceitos():
+    """Pares ``(sintaxe, descrição)`` do infinito, aceito só nos limites."""
+    formas = (INFINITO, "inf", "∞")
+    return [
+        (" ou ".join(formas), "infinito: de 1 a ∞ é uma integral imprópria"),
+        (" ou ".join(f"-{forma}" for forma in formas), "menos infinito"),
+    ]
+
+
 def _recursos():
     return (
         ("Enter", "calcula, em qualquer campo do formulário"),
@@ -109,10 +118,11 @@ def texto_ajuda():
     secoes = [
         "Variável\n"
         f"  {VARIAVEL} é a única variável aceita na expressão. Os limites de uma\n"
-        "  integral definida são números ou constantes, sem x.",
+        "  integral definida são números, constantes ou infinito, sem x.",
         _secao("Operações", _OPERACOES),
         _secao("Funções", funcoes_aceitas()),
         _secao("Constantes", constantes_aceitas()),
+        _secao("Infinito (só nos limites)", infinitos_aceitos()),
         "Maiúsculas e minúsculas são equivalentes: SEN(X) é o mesmo que sen(x).",
         _secao("Atalhos e recursos", _recursos()),
     ]

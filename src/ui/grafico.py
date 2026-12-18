@@ -15,6 +15,12 @@ COR_PRIMITIVA = "tab:red"
 ROTULO_FUNCAO = "f(x)"
 ROTULO_PRIMITIVA = "F(x) (C = 0)"
 
+LARGURA_INFINITA = 10.0
+"""Largura da faixa mostrada para o lado infinito de uma integral imprópria."""
+
+AVISO_CONTINUA_DIREITA = "a área continua até +∞ →"
+AVISO_CONTINUA_ESQUERDA = "← a área continua até −∞"
+
 
 @dataclass(frozen=True)
 class DadosGrafico:
@@ -26,6 +32,8 @@ class DadosGrafico:
     limites: tuple | None
     orientacao_invertida: bool
     trechos_primitiva: tuple = ()
+    continua_esquerda: bool = False
+    continua_direita: bool = False
 
 
 def validar_faixa(esquerda_texto, direita_texto):
@@ -34,18 +42,40 @@ def validar_faixa(esquerda_texto, direita_texto):
     direita = parse_limite(direita_texto)
     validar_limite(esquerda)
     validar_limite(direita)
+    if esquerda.is_finite is not True or direita.is_finite is not True:
+        raise ValueError("A faixa do gráfico deve ter extremos finitos.")
     if (direita - esquerda).is_positive is not True:
         raise ValueError("O extremo esquerdo deve ser menor que o direito.")
     return esquerda, direita
 
 
 def faixa_definida(resultado):
-    """Enquadra os limites validados com uma margem horizontal."""
+    """Enquadra os limites validados com uma margem horizontal.
+
+    Um limite infinito é trocado por um ponto a ``LARGURA_INFINITA`` do outro
+    limite (ou de 0, se os dois forem infinitos); só o lado finito tem margem.
+    """
     esquerda, direita = _extremos_definidos(resultado)
+    infinito_esquerdo = esquerda == -np.inf
+    infinito_direito = direita == np.inf
+    if infinito_esquerdo and infinito_direito:
+        return -LARGURA_INFINITA, LARGURA_INFINITA
+    proporcao_margem = 0.1
+    if infinito_direito:
+        direita = esquerda + max(LARGURA_INFINITA, abs(esquerda))
+    elif infinito_esquerdo:
+        esquerda = direita - max(LARGURA_INFINITA, abs(direita))
+    if infinito_esquerdo or infinito_direito:
+        # Margem menor no lado finito: em ∫ de 1 a oo de 1/x^2, 10% chegaria
+        # ao polo em x = 0 e achataria a curva.
+        proporcao_margem = 0.05
     if not np.isfinite([esquerda, direita]).all():
         raise ValueError("Os limites não cabem na faixa do gráfico.")
-    margem = (direita - esquerda) * 0.1 if esquerda != direita else 1.0
-    return esquerda - margem, direita + margem
+    margem = (direita - esquerda) * proporcao_margem if esquerda != direita else 1.0
+    return (
+        esquerda if infinito_esquerdo else esquerda - margem,
+        direita if infinito_direito else direita + margem,
+    )
 
 
 def _extremos_definidos(resultado):
@@ -189,8 +219,17 @@ def preparar_dados_grafico(resultado, faixa=None):
 
     malhas_extras = []
     limites = None
+    continua_esquerda = continua_direita = False
     if resultado.limite_inferior is not None:
-        limites = _extremos_definidos(resultado)
+        limite_esquerdo, limite_direito = _extremos_definidos(resultado)
+        # O lado infinito é cortado na borda da faixa; a figura avisa que a
+        # área continua além dela.
+        continua_esquerda = limite_esquerdo == -np.inf
+        continua_direita = limite_direito == np.inf
+        limites = (
+            max(limite_esquerdo, esquerda) if continua_esquerda else limite_esquerdo,
+            min(limite_direito, direita) if continua_direita else limite_direito,
+        )
         if limites[0] < limites[1]:
             malhas_extras.append(np.linspace(*limites, 401))
     trechos = _trechos_da_expressao(
@@ -209,6 +248,8 @@ def preparar_dados_grafico(resultado, faixa=None):
         resultado.limite_inferior is not None
         and resultado.limite_inferior > resultado.limite_superior,
         trechos_primitiva,
+        continua_esquerda,
+        continua_direita,
     )
 
 
@@ -278,6 +319,22 @@ def montar_figura(dados):
                         fontsize=8,
                         color="dimgray",
                         va="bottom",
+                    )
+            for continua, x_texto, alinhamento, aviso in (
+                (dados.continua_esquerda, 0.02, "left", AVISO_CONTINUA_ESQUERDA),
+                (dados.continua_direita, 0.98, "right", AVISO_CONTINUA_DIREITA),
+            ):
+                if continua:
+                    eixo.text(
+                        x_texto,
+                        0.97,
+                        aviso,
+                        transform=eixo.transAxes,
+                        fontsize=8,
+                        color="dimgray",
+                        ha=alinhamento,
+                        va="top",
+                        gid="area_continua",
                     )
             if dados.orientacao_invertida:
                 eixo.set_title("Integração: direita para a esquerda", fontsize=10)

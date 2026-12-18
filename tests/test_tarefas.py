@@ -136,3 +136,37 @@ def test_tarefa_do_grafico_definido_prepara_so_f():
 
     assert len(dados.trechos) == 1
     assert dados.trechos_primitiva == ()
+
+
+@pytest.mark.parametrize(
+    ("expressao", "inferior", "superior", "texto", "formula"),
+    [
+        ("1/x^2", "1", "∞", "1", "$1$"),
+        (
+            "e^(-x^2)",
+            "-∞",
+            "∞",
+            "sqrt(pi) ≈ 1,7725",
+            r"$\sqrt{\pi} \approx 1{,}7725$",
+        ),
+        ("x^(-x)", "1", "∞", "≈ 0,70417", r"$\approx 0{,}70417$"),
+    ],
+)
+def test_integral_impropria_tem_texto_e_formula(
+    expressao, inferior, superior, texto, formula
+):
+    item = processar_integral_definida(expressao, inferior, superior)
+
+    assert texto_para_copia(item) == texto
+    assert mathtext_resultado(item) == formula
+    MathTextParser("agg").parse(formula)
+
+
+def test_tarefa_do_grafico_definido_com_limite_infinito_tem_faixa_finita():
+    resultado = processar_integral_definida("1/x^2", "1", "∞")
+
+    dados = preparar_grafico_tarefa(resultado, "definida", "", "")
+
+    assert dados.continua_direita
+    assert sp.oo not in (dados.esquerda, dados.direita)
+    assert float("inf") not in (dados.esquerda, dados.direita)

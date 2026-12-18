@@ -567,3 +567,113 @@ def test_figura_indefinida_tem_cores_e_legenda_de_f_e_primitiva():
         "F(x) (C = 0)",
     ]
     figura.clear()
+
+
+# Limites infinitos -------------------------
+def _avisos_de_continuacao(figura):
+    return [
+        texto.get_text()
+        for texto in figura.axes[0].texts
+        if texto.get_gid() == "area_continua"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("expressao", "inferior", "superior", "faixa"),
+    [
+        ("1/x^2", "1", "∞", (0.5, 11.0)),
+        ("1/x^2", "∞", "1", (0.5, 11.0)),
+        ("e^x", "-∞", "0", (-10.0, 0.5)),
+        ("e^(-x^2)", "-∞", "∞", (-10.0, 10.0)),
+        ("1/x^2", "100", "∞", (95.0, 200.0)),
+    ],
+)
+def test_faixa_definida_com_limite_infinito_e_finita(
+    expressao, inferior, superior, faixa
+):
+    resultado = processar_integral_definida(expressao, inferior, superior)
+
+    esquerda, direita = faixa_definida(resultado)
+
+    assert np.isfinite([esquerda, direita]).all()
+    assert (esquerda, direita) == pytest.approx(faixa)
+
+
+def test_faixa_de_um_a_infinito_nao_chega_ao_polo_em_zero():
+    resultado = processar_integral_definida("1/x^2", "1", "∞")
+
+    esquerda, _direita = faixa_definida(resultado)
+
+    assert 0 < esquerda < 1
+
+
+def test_limite_infinito_e_cortado_na_borda_da_faixa():
+    resultado = processar_integral_definida("1/x^2", "1", "∞")
+
+    dados = preparar_dados_grafico(resultado)
+
+    assert dados.limites == (1.0, dados.direita)
+    assert np.isfinite(dados.limites).all()
+    assert not dados.continua_esquerda
+    assert dados.continua_direita
+    assert not dados.orientacao_invertida
+
+
+def test_limites_infinitos_invertidos_indicam_orientacao_e_continuacao():
+    resultado = processar_integral_definida("e^(-x^2)", "∞", "-∞")
+
+    dados = preparar_dados_grafico(resultado)
+
+    assert dados.limites == (dados.esquerda, dados.direita)
+    assert dados.continua_esquerda and dados.continua_direita
+    assert dados.orientacao_invertida
+
+
+@pytest.mark.parametrize(
+    ("inferior", "superior", "avisos"),
+    [
+        ("1", "∞", ["a área continua até +∞ →"]),
+        ("-∞", "0", ["← a área continua até −∞"]),
+        ("-∞", "∞", ["← a área continua até −∞", "a área continua até +∞ →"]),
+    ],
+)
+def test_figura_avisa_que_a_area_continua(inferior, superior, avisos):
+    resultado = processar_integral_definida("e^(-x^2)", inferior, superior)
+
+    figura = criar_figura(resultado)
+
+    assert _avisos_de_continuacao(figura) == avisos
+    assert figura.axes[0].collections
+    textos = [texto.get_text() for texto in figura.axes[0].texts]
+    assert "Sombreado aproximado: trechos finitos" not in textos
+    figura.clear()
+
+
+def test_sombreado_vai_ate_a_borda_no_lado_infinito():
+    resultado = processar_integral_definida("1/x^2", "1", "∞")
+    figura = criar_figura(resultado)
+
+    esquerda, direita = figura.axes[0].get_xlim()
+    caminho = figura.axes[0].collections[0].get_paths()[0].vertices
+
+    assert np.min(caminho[:, 0]) == pytest.approx(1.0)
+    assert np.max(caminho[:, 0]) == pytest.approx(direita)
+    assert esquerda < 1.0
+    figura.clear()
+
+
+def test_limites_finitos_nao_avisam_continuacao():
+    resultado = processar_integral_definida("x^2", "0", "2")
+
+    figura = criar_figura(resultado)
+
+    assert _avisos_de_continuacao(figura) == []
+    figura.clear()
+
+
+@pytest.mark.parametrize(
+    ("esquerda", "direita"), [("-oo", "2"), ("0", "∞"), ("-inf", "inf")]
+)
+def test_faixa_da_indefinida_nao_aceita_infinito(esquerda, direita):
+    with pytest.raises(ValueError, match="finitos"):
+        validar_faixa(esquerda, direita)
