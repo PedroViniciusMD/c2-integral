@@ -18,15 +18,28 @@ def validar_expressao(expressao):
     validar_variaveis(expressao)
 
 
+def limite_infinito(limite):
+    """Indica se o limite é ``oo`` ou ``-oo``."""
+    return limite in (sp.oo, -sp.oo)
+
+
 def validar_limite(limite):
+    """Aceita números reais finitos, ``oo`` e ``-oo``.
+
+    Infinitos sem sinal real (``zoo``), ``nan`` e valores complexos são
+    rejeitados.
+    """
     if not isinstance(limite, sp.Basic):
         raise TypeError("O limite deve ser um valor matemático válido.")
 
     if limite.free_symbols:
         raise ValueError("O limite não pode conter variáveis.")
 
+    if limite_infinito(limite):
+        return
+
     if limite.is_finite is not True:
-        raise ValueError("O limite deve ser um número finito.")
+        raise ValueError("O limite deve ser um número real ou ±∞ (oo, inf ou ∞).")
 
     if limite.is_real is not True:
         raise ValueError("O limite deve ser um número real.")
@@ -42,13 +55,31 @@ def validar_ponto_comum(expressao, limite_inferior, limite_superior):
     if limite_inferior != limite_superior:
         return
 
+    if limite_infinito(limite_inferior):
+        raise ValueError("Os limites não podem ser o mesmo infinito.")
+
     valor = expressao.subs(sp.Symbol("x"), limite_inferior)
     if valor.is_real is not True or valor.is_finite is not True:
         raise ValueError("A expressão é singular no limite informado.")
 
 
+def _ponto_interno(parte):
+    """Um ponto finito dentro de ``parte``, mesmo se ela for ilimitada."""
+    inicio, fim = parte.inf, parte.sup
+    if inicio.is_finite and fim.is_finite:
+        return (inicio + fim) / 2
+    if inicio.is_finite:
+        return inicio + 1
+    if fim.is_finite:
+        return fim - 1
+    return sp.Integer(0)
+
+
 def validar_dominio_real(expressao, limite_inferior, limite_superior):
-    """Rejeita trechos comprovadamente complexos no intervalo."""
+    """Rejeita trechos comprovadamente complexos no intervalo.
+
+    O intervalo pode ser ilimitado, como ``[1, oo)``.
+    """
     if limite_inferior == limite_superior:
         return
 
@@ -78,7 +109,7 @@ def validar_dominio_real(expressao, limite_inferior, limite_superior):
     amostras = []
     for parte in partes:
         if isinstance(parte, sp.Interval):
-            amostras.append((parte.inf + parte.sup) / 2)
+            amostras.append(_ponto_interno(parte))
         elif isinstance(parte, sp.FiniteSet):
             amostras.extend(parte)
 

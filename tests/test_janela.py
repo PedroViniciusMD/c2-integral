@@ -733,7 +733,7 @@ def test_resultado_extenso_permanece_completo_apos_renderizacao(
         ("definida", "x", "1+", "2", "Limite inferior", "Limite inválido"),
         ("definida", "x", "0", "1+", "Limite superior", "Limite inválido"),
         ("definida", "raiz(x)", "-1", "1", "Mensagens", "domínio real"),
-        ("definida", "1/x", "-1", "1", "Mensagens", "divergente"),
+        ("definida", "1/x", "-1", "1", "Mensagens", "A integral diverge."),
         ("indefinida", "e^(x^x)", "", "", "Mensagens", "não resolvida"),
     ],
 )
