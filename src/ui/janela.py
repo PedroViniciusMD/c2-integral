@@ -14,6 +14,7 @@ from src.ui.exemplos import EXEMPLOS
 from src.ui.formulario import Formulario
 from src.ui.menus import BarraMenus
 from src.ui.painel_grafico import PainelGrafico
+from src.ui.painel_historico import PainelHistorico
 from src.ui.painel_resultado import PainelResultado
 from src.ui.previa import PreviaExpressao
 
@@ -33,10 +34,11 @@ def criar_janela(raiz):
     acoes = BarraAcoes(conteudo)
     resultado = PainelResultado(conteudo)
     grafico = PainelGrafico(conteudo, raiz)
+    historico = PainelHistorico(conteudo)
     menus = BarraMenus(raiz)
     previa = PreviaExpressao(raiz, formulario.area_previa, formulario.expressao)
     controlador = Controlador(
-        raiz, formulario, acoes, resultado, grafico, Despachante()
+        raiz, formulario, acoes, resultado, grafico, Despachante(), historico
     )
 
     formulario.radio_indefinida.config(command=controlador.alternar_tipo)
@@ -45,6 +47,7 @@ def criar_janela(raiz):
     acoes.botao_cancelar.config(command=controlador.cancelar)
     acoes.botao_copiar.config(command=controlador.copiar)
     grafico.botao_atualizar.config(command=controlador.atualizar_grafico)
+    historico.ao_escolher(partial(_carregar_exemplo, formulario, controlador))
     for campo in formulario.campos_texto:
         for tecla in ("<Return>", "<KP_Enter>"):
             campo.bind(tecla, lambda _evento: controlador.calcular())
@@ -69,7 +72,7 @@ def criar_janela(raiz):
 
 
 def _carregar_exemplo(formulario, controlador, exemplo):
-    """Preenche o formulário com o exemplo, sem calcular."""
+    """Preenche o formulário com um exemplo ou item do histórico, sem calcular."""
     formulario.preencher(
         exemplo.tipo, exemplo.expressao, exemplo.inferior, exemplo.superior
     )

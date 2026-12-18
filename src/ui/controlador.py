@@ -13,13 +13,16 @@ MENSAGEM_CANCELADO = "Cálculo cancelado."
 
 
 class Controlador:
-    def __init__(self, raiz, formulario, acoes, resultado, grafico, despachante):
+    def __init__(
+        self, raiz, formulario, acoes, resultado, grafico, despachante, historico=None
+    ):
         self._raiz = raiz
         self._formulario = formulario
         self._acoes = acoes
         self._resultado = resultado
         self._grafico = grafico
         self._despachante = despachante
+        self._historico = historico
         self._texto_copia = None
         self._resultado_atual = None
         self._calculo_pendente = False
@@ -108,6 +111,10 @@ class Controlador:
         self._resultado_atual, self._texto_copia, formula = resposta
         self._resultado.mostrar(self._texto_copia, formula)
         self._acoes.permitir_copia(True)
+        if self._historico is not None:
+            # Editar tipo, expressão ou limites invalida o cálculo pendente,
+            # então as entradas atuais são as que produziram este resultado.
+            self._historico.registrar(*self._formulario.entradas(), self._texto_copia)
         self.atualizar_grafico()
 
     def _receber_grafico(self, resposta, erro):
