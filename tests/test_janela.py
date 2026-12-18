@@ -1,7 +1,11 @@
+import multiprocessing
 import os
+import pickle
 import runpy
 import subprocess
 import sys
+import time
+from pathlib import Path
 from queue import Queue
 from threading import Event, get_ident
 from types import SimpleNamespace
@@ -44,7 +48,7 @@ def test_resultado_tem_mathtext_e_copia_independentes(modo, texto_copia, formula
         processar_integral_definida,
         processar_integral_indefinida,
     )
-    from src.ui.janela import mathtext_resultado, texto_para_copia
+    from src.ui.tarefas import mathtext_resultado, texto_para_copia
 
     if modo == "definida":
         resultado = processar_integral_definida("x^2", "0", "2")
@@ -92,8 +96,8 @@ class WidgetFalso:
 
     configure = config
 
-    def bind(self, *_args, **_opcoes):
-        pass
+    def bind(self, evento, funcao):
+        self.opcoes.setdefault("ligacoes", {})[evento] = funcao
 
     def invoke(self):
         self.opcoes["variable"].set(self.opcoes["value"])
@@ -104,17 +108,30 @@ class RaizFalsa(WidgetFalso):
     def __init__(self, *argumentos, **opcoes):
         super().__init__(*argumentos, **opcoes)
         self.agendados = []
+        self.previas = []
         self.protocolos = {}
 
-    def after(self, _atraso, funcao):
+    def after(self, atraso, funcao):
+        from src.ui.previa import ATRASO_PREVIA_MS
+
+        # A prévia fica numa lista própria para não se misturar com a
+        # consulta da fila de respostas, que os testes acompanham em agendados.
         identificador = object()
-        self.agendados.append((identificador, funcao))
+        lista = self.previas if atraso == ATRASO_PREVIA_MS else self.agendados
+        lista.append((identificador, funcao))
         return identificador
 
     def after_cancel(self, identificador):
         self.agendados = [
             agendado for agendado in self.agendados if agendado[0] is not identificador
         ]
+        self.previas = [
+            agendado for agendado in self.previas if agendado[0] is not identificador
+        ]
+
+    def executar_previa(self):
+        _identificador, funcao = self.previas.pop(0)
+        funcao()
 
     def executar_agendado(self):
         if self.agendados:
@@ -134,6 +151,9 @@ class RaizFalsa(WidgetFalso):
         return self.area_transferencia
 
     def title(self, _titulo):
+        pass
+
+    def focus_set(self):
         pass
 
     def mainloop(self):
@@ -190,6 +210,85 @@ class BotaoFalso(WidgetFalso):
         raiz.executar_agendado()
 
 
+class ListboxFalsa(WidgetFalso):
+    def __init__(self, parent=None, **opcoes):
+        super().__init__(parent, **opcoes)
+        self.linhas = []
+        self.selecao = ()
+
+    def delete(self, _inicio, _fim):
+        self.linhas = []
+        self.selecao = ()
+
+    def insert(self, _indice, texto):
+        self.linhas.append(texto)
+
+    def curselection(self):
+        return self.selecao
+
+    def yview(self, *_args):
+        pass
+
+    def clicar(self, indice):
+        """Seleciona a linha e dispara o evento, como um clique do usuário."""
+        self.selecao = (indice,)
+        self.opcoes["ligacoes"]["<<ListboxSelect>>"](SimpleNamespace(widget=self))
+
+
+class ToplevelFalsa(WidgetFalso):
+    def __init__(self, parent=None, **opcoes):
+        super().__init__(parent, **opcoes)
+        self.visivel = True
+        self.destruido = False
+        self.titulo = None
+        self.com_grab = False
+        self.protocolos = {}
+
+    def title(self, titulo):
+        self.titulo = titulo
+
+    def resizable(self, *_args):
+        pass
+
+    def transient(self, mestre):
+        self.mestre = mestre
+
+    def protocol(self, nome, funcao):
+        self.protocolos[nome] = funcao
+
+    def lift(self):
+        pass
+
+    def focus_set(self):
+        pass
+
+    def grab_set(self):
+        self.com_grab = True
+
+    def grab_release(self):
+        self.com_grab = False
+
+    def destroy(self):
+        self.com_grab = False
+        super().destroy()
+
+
+class MenuFalso:
+    def __init__(self, master=None, **opcoes):
+        self.master = master
+        self.opcoes = opcoes
+        self.itens = []
+
+    def add_cascade(self, **opcoes):
+        self.itens.append(("cascade", opcoes))
+
+    def add_command(self, **opcoes):
+        self.itens.append(("command", opcoes))
+
+    def add_separator(self):
+        self.itens.append(("separator", {}))
+
+
 class VariavelFalsa:
     def __init__(self, value="", **_opcoes):
         self.valor = value
@@ -225,7 +324,7 @@ class DespachanteFalso:
             tarefa for tarefa in self.tarefas if tarefa[1] == self.versoes[tarefa[0]]
         ]
 
-    def enviar(self, tipo, operacao, argumentos, invalidar=()):
+    def enviar(self, tipo, operacao, argumentos, invalidar=(), em_processo=False):
         self.invalidar(*invalidar, tipo)
         identificador = self.versoes[tipo]
         self.tarefas.append((tipo, identificador, operacao, argumentos))
@@ -334,7 +433,16 @@ def texto_visivel(raiz, texto):
 
 
 def montar_janela_falsa(monkeypatch, classe_despachante):
-    from src.ui import janela
+    from src.ui import (
+        acoes,
+        dialogos,
+        formulario,
+        janela,
+        menus,
+        painel_grafico,
+        painel_historico,
+        painel_resultado,
+    )
 
     tk_falso = SimpleNamespace(
         Tk=RaizFalsa,
@@ -346,9 +454,23 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         Button=BotaoFalso,
         Radiobutton=WidgetFalso,
         StringVar=VariavelFalsa,
+        Menu=MenuFalso,
+        Listbox=ListboxFalsa,
+        Toplevel=ToplevelFalsa,
+        TclError=RuntimeError,
     )
-    monkeypatch.setattr(janela, "tk", tk_falso)
-    monkeypatch.setattr(janela, "_Despachante", classe_despachante)
+    for modulo in (
+        janela,
+        formulario,
+        acoes,
+        painel_resultado,
+        painel_grafico,
+        painel_historico,
+        menus,
+        dialogos,
+    ):
+        monkeypatch.setattr(modulo, "tk", tk_falso)
+    monkeypatch.setattr(janela, "Despachante", classe_despachante)
     raiz = RaizFalsa()
     raiz.visivel = True
     janela.criar_janela(raiz)
@@ -368,12 +490,12 @@ def janela_controlada(monkeypatch):
 
 @pytest.fixture
 def renderizacao_falha(monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     def falhar(_area, _formula):
         raise RuntimeError("falha do canvas")
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", falhar)
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", falhar)
 
 
 def test_janela_inicia_indefinida_com_expressao_e_sem_limites(janela_sem_tela):
@@ -430,26 +552,35 @@ def test_alternar_tipo_preserva_expressao_e_limites_digitados(janela_sem_tela):
     assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "pi"
 
 
-def test_executar_main_inicia_uma_janela(monkeypatch):
+def test_executar_main_inicia_uma_janela_depois_do_freeze_support(monkeypatch):
     from src.ui import janela
 
-    aberturas = []
-    monkeypatch.setattr(janela, "abrir_janela", lambda: aberturas.append(True))
+    chamadas = []
+    monkeypatch.setattr(
+        multiprocessing, "freeze_support", lambda: chamadas.append("freeze")
+    )
+    monkeypatch.setattr(janela, "abrir_janela", lambda: chamadas.append("abrir"))
 
     runpy.run_module("main", run_name="__main__")
 
-    assert aberturas == [True]
+    assert chamadas == ["freeze", "abrir"]
+
+
+def test_main_chama_freeze_support_antes_de_importar_a_interface():
+    codigo = (Path(__file__).parents[1] / "main.py").read_text(encoding="utf-8")
+
+    assert codigo.index("freeze_support()") < codigo.index("src.ui")
 
 
 def test_calcular_indefinida_mostra_resultado_e_permite_copiar(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     formulas = []
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, formula: formulas.append(formula) or WidgetFalso(),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
@@ -473,12 +604,12 @@ def test_calcular_indefinida_mostra_resultado_e_permite_copiar(
 def test_calcular_definida_exibe_resultado_exato_e_copia(
     janela_sem_tela, monkeypatch, expressao, inferior, superior, formula, copia
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     formulas = []
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, valor: formulas.append(valor) or WidgetFalso(),
     )
     encontrar_texto(janela_sem_tela, "Definida").invoke()
@@ -508,15 +639,15 @@ def test_falha_de_renderizacao_preserva_resultado_textual_e_copia(
 def test_resultado_extenso_permanece_completo_apos_renderizacao(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado, tarefas
     from src.ui.interface import processar_integral_indefinida
 
     expressao = "+".join(f"x^{potencia}" for potencia in range(2, 20))
-    esperado = janela.texto_para_copia(processar_integral_indefinida(expressao))
+    esperado = tarefas.texto_para_copia(processar_integral_indefinida(expressao))
     formulas = []
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, formula: formulas.append(formula) or WidgetFalso(),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, expressao)
@@ -616,13 +747,15 @@ def test_editar_entrada_limpa_mensagem_de_erro(janela_sem_tela):
 def test_faixa_indefinida_pode_ser_atualizada_sem_recalcular(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     graficos = []
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
         lambda _area, figura: graficos.append(figura) or WidgetFalso(),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
@@ -639,10 +772,12 @@ def test_faixa_indefinida_pode_ser_atualizada_sem_recalcular(
 
 
 def test_faixa_invalida_preserva_resultado_e_copia(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
     botao(janela_sem_tela, "Calcular").invoke()
     encontrar_nome(janela_sem_tela, "faixa_esquerda").insert(0, "3")
@@ -656,18 +791,20 @@ def test_faixa_invalida_preserva_resultado_e_copia(janela_sem_tela, monkeypatch)
 
 
 def test_atualizar_faixa_nao_repete_calculo_da_integral(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado, tarefas
 
-    original = janela.processar_integral_indefinida
+    original = tarefas.processar_integral_indefinida
     chamadas = []
 
     def processar(texto):
         chamadas.append(texto)
         return original(texto)
 
-    monkeypatch.setattr(janela, "processar_integral_indefinida", processar)
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(tarefas, "processar_integral_indefinida", processar)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
     botao(janela_sem_tela, "Calcular").invoke()
     encontrar_nome(janela_sem_tela, "faixa_esquerda").insert(0, "-2")
@@ -679,13 +816,15 @@ def test_atualizar_faixa_nao_repete_calculo_da_integral(janela_sem_tela, monkeyp
 def test_grafico_definido_usa_limites_e_oculta_faixa_editavel(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     figuras = []
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
         lambda _area, figura: figuras.append(figura) or WidgetFalso(),
     )
     encontrar_texto(janela_sem_tela, "Definida").invoke()
@@ -704,20 +843,20 @@ def test_falha_grafica_preserva_resultado_mathtext_e_copia(
 ):
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     formulas = []
     figura = Figure()
     figura.add_subplot(111)
     monkeypatch.setattr(
-        janela,
-        "_renderizar_resultado",
+        painel_resultado,
+        "renderizar_formula",
         lambda _area, formula: formulas.append(formula) or WidgetFalso(),
     )
-    monkeypatch.setattr(janela, "montar_figura", lambda *_: figura)
+    monkeypatch.setattr(painel_grafico, "montar_figura", lambda *_: figura)
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_grafico,
+        "incorporar_grafico",
         lambda *_: (_ for _ in ()).throw(RuntimeError("canvas falhou")),
     )
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
@@ -732,7 +871,7 @@ def test_falha_grafica_preserva_resultado_mathtext_e_copia(
 
 
 def test_editar_entrada_descarta_grafico_anterior(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     criados = []
 
@@ -741,8 +880,10 @@ def test_editar_entrada_descarta_grafico_anterior(janela_sem_tela, monkeypatch):
         criados.append((figura, widget))
         return widget
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada = entrada_do_campo(janela_sem_tela, "Expressão")
     entrada.insert(0, "x^2")
     botao(janela_sem_tela, "Calcular").invoke()
@@ -757,7 +898,7 @@ def test_editar_entrada_descarta_grafico_anterior(janela_sem_tela, monkeypatch):
 def test_recalculos_consecutivos_descartam_canvases_e_figuras_anteriores(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     graficos = []
 
@@ -766,8 +907,10 @@ def test_recalculos_consecutivos_descartam_canvases_e_figuras_anteriores(
         graficos.append((figura, canvas))
         return canvas
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada = entrada_do_campo(janela_sem_tela, "Expressão")
     entrada.insert(0, "x^2")
 
@@ -787,11 +930,13 @@ def test_recalculos_consecutivos_descartam_canvases_e_figuras_anteriores(
 
 
 def test_falha_de_amostragem_nao_apaga_resultado(janela_sem_tela, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_resultado, tarefas
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        tarefas,
         "preparar_dados_grafico",
         lambda *_: (_ for _ in ()).throw(RuntimeError("amostragem falhou")),
     )
@@ -807,10 +952,12 @@ def test_falha_de_amostragem_nao_apaga_resultado(janela_sem_tela, monkeypatch):
 def test_faixa_sem_dominio_real_preserva_resultado_e_copia(
     janela_sem_tela, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "ln(x)")
     botao(janela_sem_tela, "Calcular").invoke()
     texto = resultado_textual(janela_sem_tela).get("1.0", "end-1c")
@@ -829,7 +976,7 @@ def test_falha_ao_desenhar_canvas_descarta_widget_e_figura(monkeypatch):
     from matplotlib.backends import backend_tkagg
     from matplotlib.figure import Figure
 
-    from src.ui.janela import _incorporar_grafico
+    from src.ui.painel_grafico import incorporar_grafico
 
     widgets = []
 
@@ -844,15 +991,15 @@ def test_falha_ao_desenhar_canvas_descarta_widget_e_figura(monkeypatch):
         def draw(self):
             raise RuntimeError("falha ao desenhar")
 
-    from src.ui import janela
+    from src.ui import painel_grafico
 
     monkeypatch.setattr(backend_tkagg, "FigureCanvasTkAgg", CanvasFalho)
-    monkeypatch.setattr(janela.tk, "Frame", WidgetFalso)
+    monkeypatch.setattr(painel_grafico.tk, "Frame", WidgetFalso)
     figura = Figure()
     figura.add_subplot(111)
 
     with pytest.raises(RuntimeError, match="falha ao desenhar"):
-        _incorporar_grafico(WidgetFalso(), figura)
+        incorporar_grafico(WidgetFalso(), figura)
 
     assert widgets[0].destruido
     assert not figura.axes
@@ -862,7 +1009,7 @@ def test_falha_ao_criar_canvas_descarta_filho_parcial(monkeypatch):
     from matplotlib.backends import backend_tkagg
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico
 
     filhos = []
 
@@ -872,12 +1019,12 @@ def test_falha_ao_criar_canvas_descarta_filho_parcial(monkeypatch):
             raise RuntimeError("falha ao criar canvas")
 
     monkeypatch.setattr(backend_tkagg, "FigureCanvasTkAgg", CanvasFalho)
-    monkeypatch.setattr(janela.tk, "Frame", WidgetFalso)
+    monkeypatch.setattr(painel_grafico.tk, "Frame", WidgetFalso)
     figura = Figure()
     figura.add_subplot(111)
 
     with pytest.raises(RuntimeError, match="falha ao criar canvas"):
-        janela._incorporar_grafico(WidgetFalso(), figura)
+        painel_grafico.incorporar_grafico(WidgetFalso(), figura)
 
     assert filhos[0].destruido
     assert not figura.axes
@@ -887,7 +1034,7 @@ def test_falha_ao_desenhar_mathtext_descarta_figura_e_widget(monkeypatch):
     from matplotlib import figure as modulo_figura
     from matplotlib.backends import backend_tkagg
 
-    from src.ui import janela
+    from src.ui import painel_resultado
 
     figuras = []
     recipientes = []
@@ -911,10 +1058,10 @@ def test_falha_ao_desenhar_mathtext_descarta_figura_e_widget(monkeypatch):
 
     monkeypatch.setattr(modulo_figura, "Figure", criar_figura)
     monkeypatch.setattr(backend_tkagg, "FigureCanvasTkAgg", CanvasFalho)
-    monkeypatch.setattr(janela.tk, "Frame", WidgetFalso)
+    monkeypatch.setattr(painel_resultado.tk, "Frame", WidgetFalso)
 
     with pytest.raises(RuntimeError, match="falha do MathText"):
-        janela._renderizar_resultado(WidgetFalso(), "$x$")
+        painel_resultado.renderizar_formula(WidgetFalso(), "$x$")
 
     assert recipientes[0].destruido
     assert not figuras[0].texts
@@ -923,7 +1070,7 @@ def test_falha_ao_desenhar_mathtext_descarta_figura_e_widget(monkeypatch):
 def test_falha_ao_criar_recipiente_descarta_figuras(monkeypatch):
     from matplotlib import figure as modulo_figura
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     figuras = []
     figura_original = modulo_figura.Figure
@@ -942,14 +1089,14 @@ def test_falha_ao_criar_recipiente_descarta_figuras(monkeypatch):
         raise RuntimeError("falha do contêiner")
 
     monkeypatch.setattr(modulo_figura, "Figure", FiguraRastreada)
-    monkeypatch.setattr(janela.tk, "Frame", falhar_ao_criar_recipiente)
+    monkeypatch.setattr(painel_resultado.tk, "Frame", falhar_ao_criar_recipiente)
 
     with pytest.raises(RuntimeError, match="falha do contêiner"):
-        janela._renderizar_resultado(WidgetFalso(), "$x$")
+        painel_resultado.renderizar_formula(WidgetFalso(), "$x$")
     figura_grafico = figura_original()
     figura_grafico.add_subplot(111)
     with pytest.raises(RuntimeError, match="falha do contêiner"):
-        janela._incorporar_grafico(WidgetFalso(), figura_grafico)
+        painel_grafico.incorporar_grafico(WidgetFalso(), figura_grafico)
 
     assert figuras[0].descartada
     assert not figura_grafico.axes
@@ -958,10 +1105,12 @@ def test_falha_ao_criar_recipiente_descarta_figuras(monkeypatch):
 def test_calculo_pendente_mostra_progresso_e_entrega_resultado(
     janela_controlada, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
 
     botao(janela_controlada, "Calcular").invoke()
@@ -1080,10 +1229,12 @@ def test_troca_de_modo_invalida_calculo_pendente(janela_controlada):
 def test_requisicao_mais_recente_vence_conclusao_fora_de_ordem(
     janela_controlada, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     entrada = entrada_do_campo(janela_controlada, "Expressão")
     entrada.insert(0, "x^2")
     botao(janela_controlada, "Calcular").invoke()
@@ -1104,13 +1255,15 @@ def test_requisicao_mais_recente_vence_conclusao_fora_de_ordem(
 
 
 def test_faixa_descarta_grafico_antigo_sem_recalcular(janela_controlada, monkeypatch):
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     figuras = []
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
-        "_incorporar_grafico",
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
         lambda _area, figura: figuras.append(figura) or WidgetFalso(),
     )
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
@@ -1144,7 +1297,7 @@ def test_fechar_durante_calculo_descarta_saida_e_recursos(
 ):
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     formulas = []
     graficos = []
@@ -1162,8 +1315,8 @@ def test_fechar_durante_calculo_descarta_saida_e_recursos(
         graficos.append((widget, figura))
         return widget
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", renderizar)
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", renderizar)
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
     botao(janela_controlada, "Calcular").invoke()
     janela_controlada.despachante.executar_proxima()
@@ -1185,11 +1338,11 @@ def test_fechar_durante_calculo_descarta_saida_e_recursos(
 
 
 def test_despachante_descarta_trabalhos_pendentes_obsoletos():
-    from src.ui.janela import _Despachante
+    from src.ui.despachante import Despachante
 
     iniciados = Queue()
     liberar = Event()
-    despachante = _Despachante()
+    despachante = Despachante()
 
     def tarefa(identificador):
         iniciados.put(identificador)
@@ -1218,11 +1371,11 @@ def test_despachante_descarta_trabalhos_pendentes_obsoletos():
 
 @pytest.mark.parametrize("tipo", ["calculo", "grafico"])
 def test_despachante_invalida_resposta_de_trabalho_em_execucao(tipo):
-    from src.ui.janela import _Despachante
+    from src.ui.despachante import Despachante
 
     iniciou = Event()
     liberar = Event()
-    despachante = _Despachante()
+    despachante = Despachante()
     assert not despachante.tem_trabalho()
 
     def tarefa():
@@ -1245,13 +1398,10 @@ def test_despachante_invalida_resposta_de_trabalho_em_execucao(tipo):
         despachante.fechar()
 
 
-def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
-    from src.ui import janela
+def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch, tmp_path):
+    from src.ui import painel_grafico, painel_resultado
 
     identificador_principal = get_ident()
-    iniciou = Event()
-    liberar = Event()
-    processar = janela.processar_integral_indefinida
     obter_variavel = VariavelFalsa.get
     configurar_widget = WidgetFalso.config
 
@@ -1263,52 +1413,35 @@ def test_worker_real_nao_acessa_tk_e_eventos_continuam(monkeypatch):
         assert get_ident() == identificador_principal
         return configurar_widget(widget, **opcoes)
 
-    def calculo_controlado(expressao):
-        assert get_ident() != identificador_principal
-        iniciou.set()
-        assert liberar.wait(timeout=10)
-        return processar(expressao)
-
     monkeypatch.setattr(VariavelFalsa, "get", obter_na_thread_principal)
     monkeypatch.setattr(WidgetFalso, "config", configurar_na_thread_principal)
-    monkeypatch.setattr(janela, "processar_integral_indefinida", calculo_controlado)
-
-    class DespachanteRealRastreado(janela._Despachante):
-        instancia = None
-
-        def __init__(self):
-            super().__init__()
-            type(self).instancia = self
-
-    raiz = montar_janela_falsa(monkeypatch, DespachanteRealRastreado)
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
-    monkeypatch.setattr(janela, "_incorporar_grafico", lambda *_: WidgetFalso())
+    raiz = janela_com_processo(monkeypatch)
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
     try:
-        entrada_do_campo(raiz, "Expressão").insert(0, "x^2")
+        entrada_do_campo(raiz, "Expressão").insert(0, f"espera:{tmp_path}")
         botao(raiz, "Calcular").invoke()
-        assert iniciou.wait(timeout=10)
+        assert aguardar(lambda: pids_iniciados(tmp_path))
         raiz.executar_agendado()
-        assert encontrar_nome(raiz, "estado_calculo").opcoes["text"] == (
-            "Calculando..."
-        )
-        liberar.set()
-        resposta = raiz.despachante.respostas.get(timeout=10)
-        raiz.despachante.respostas.put(resposta)
-        raiz.executar_agendado()
-        assert texto_visivel(raiz, "x**3/3 + C")
+        assert estado_calculo(raiz) == "Calculando..."
+        (tmp_path / "liberar").touch()
+        assert processar_ate(raiz, lambda: texto_visivel(raiz, "x**3/3 + C"))
     finally:
-        liberar.set()
         raiz.protocolos["WM_DELETE_WINDOW"]()
 
 
 def test_falha_grafica_assincrona_preserva_resultado_e_copia(
     janela_controlada, monkeypatch
 ):
-    from src.ui import janela
+    from src.ui import painel_resultado, tarefas
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", lambda *_: WidgetFalso())
     monkeypatch.setattr(
-        janela,
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        tarefas,
         "preparar_dados_grafico",
         lambda *_: (_ for _ in ()).throw(ValueError("faixa sem domínio real")),
     )
@@ -1332,7 +1465,7 @@ def test_falha_grafica_assincrona_preserva_resultado_e_copia(
 def test_fechar_descarta_figuras_ainda_visiveis(janela_controlada, monkeypatch):
     from matplotlib.figure import Figure
 
-    from src.ui import janela
+    from src.ui import painel_grafico, painel_resultado
 
     recursos = []
 
@@ -1349,8 +1482,8 @@ def test_fechar_descarta_figuras_ainda_visiveis(janela_controlada, monkeypatch):
         recursos.append((widget, figura))
         return widget
 
-    monkeypatch.setattr(janela, "_renderizar_resultado", renderizar)
-    monkeypatch.setattr(janela, "_incorporar_grafico", incorporar)
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", renderizar)
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", incorporar)
     entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
     botao(janela_controlada, "Calcular").invoke()
     janela_controlada.despachante.executar_proxima()
@@ -1363,3 +1496,805 @@ def test_fechar_descarta_figuras_ainda_visiveis(janela_controlada, monkeypatch):
 
     assert all(widget.destruido and not figura.axes for widget, figura in recursos)
     assert janela_controlada.agendados == []
+
+
+def apertar_enter(entrada, tecla="<Return>"):
+    entrada.opcoes["ligacoes"][tecla](SimpleNamespace(widget=entrada))
+    raiz = entrada
+    while raiz.parent is not None:
+        raiz = raiz.parent
+    raiz.executar_agendado()
+
+
+def menu_exemplos(raiz):
+    return next(
+        opcoes["menu"]
+        for tipo, opcoes in raiz.opcoes["menu"].itens
+        if tipo == "cascade" and opcoes["label"] == "Exemplos"
+    )
+
+
+def escolher_exemplo(raiz, rotulo):
+    next(
+        opcoes
+        for tipo, opcoes in menu_exemplos(raiz).itens
+        if tipo == "command" and opcoes["label"] == rotulo
+    )["command"]()
+
+
+@pytest.mark.parametrize("tecla", ["<Return>", "<KP_Enter>"])
+@pytest.mark.parametrize("campo", ["Expressão", "Limite inferior", "Limite superior"])
+def test_enter_em_qualquer_campo_calcula(
+    janela_sem_tela, renderizacao_falha, campo, tecla
+):
+    encontrar_texto(janela_sem_tela, "Definida").invoke()
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    entrada_do_campo(janela_sem_tela, "Limite inferior").insert(0, "0")
+    entrada_do_campo(janela_sem_tela, "Limite superior").insert(0, "2")
+
+    apertar_enter(entrada_do_campo(janela_sem_tela, campo), tecla)
+
+    assert texto_visivel(janela_sem_tela, "8/3")
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "normal"
+
+
+def test_enter_mostra_erro_como_o_botao_calcular(janela_sem_tela):
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^^2")
+
+    apertar_enter(entrada_do_campo(janela_sem_tela, "Expressão"))
+
+    assert "Expressão" in erro_do_campo(janela_sem_tela, "Expressão").opcoes["text"]
+
+
+def test_preencher_substitui_tipo_expressao_e_limites(janela_sem_tela):
+    from src.ui.formulario import Formulario
+
+    raiz = RaizFalsa()
+    raiz.visivel = True
+    conteudo = WidgetFalso(raiz)
+    conteudo.visivel = True
+    formulario = Formulario(conteudo, raiz)
+
+    formulario.preencher("definida", "sen(x)", "0", "pi")
+
+    assert formulario.entradas() == ("definida", "sen(x)", "0", "pi")
+    assert visivel(entrada_do_campo(raiz, "Limite inferior"))
+    assert visivel(entrada_do_campo(raiz, "Limite superior"))
+    assert entrada_do_campo(raiz, "Limite superior").get() == "pi"
+
+    formulario.preencher("indefinida", "x^2")
+
+    assert formulario.entradas() == ("indefinida", "x^2", "", "")
+    assert not visivel(entrada_do_campo(raiz, "Limite inferior"))
+    assert not visivel(entrada_do_campo(raiz, "Limite superior"))
+
+
+def test_menu_exemplos_lista_todos_os_exemplos(janela_sem_tela):
+    from src.ui.exemplos import EXEMPLOS
+
+    itens = menu_exemplos(janela_sem_tela).itens
+    rotulos = [opcoes["label"] for tipo, opcoes in itens if tipo == "command"]
+
+    assert rotulos == [exemplo.rotulo for exemplo in EXEMPLOS]
+    assert [tipo for tipo, _opcoes in itens].count("separator") == 1
+
+
+def test_exemplo_definido_preenche_formulario_sem_calcular(
+    janela_sem_tela, renderizacao_falha
+):
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    botao(janela_sem_tela, "Calcular").invoke()
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+
+    escolher_exemplo(janela_sem_tela, "Definida: sen(x) de 0 a pi")
+
+    assert encontrar_texto(janela_sem_tela, "Definida").opcoes["variable"].get() == (
+        "definida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "sen(x)"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == "0"
+    assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "pi"
+    assert visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert not visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+    assert not texto_visivel(janela_sem_tela, "x**3/3 + C")
+    assert resultado_textual(janela_sem_tela).get("1.0", "end-1c") == ""
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
+    assert janela_sem_tela.despachante.tarefas == []
+    assert janela_sem_tela.despachante.respostas.empty()
+    assert estado_calculo(janela_sem_tela) == ""
+
+    botao(janela_sem_tela, "Calcular").invoke()
+    assert texto_visivel(janela_sem_tela, "2")
+
+
+def test_exemplo_indefinido_esconde_limites_e_mostra_faixa(janela_sem_tela):
+    escolher_exemplo(janela_sem_tela, "Definida: x^2 de 0 a 2")
+    escolher_exemplo(janela_sem_tela, "Indefinida: x*ln(x)")
+
+    assert encontrar_texto(janela_sem_tela, "Indefinida").opcoes["variable"].get() == (
+        "indefinida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "x*ln(x)"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == ""
+    assert not visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+    assert janela_sem_tela.despachante.tarefas == []
+    assert janela_sem_tela.despachante.respostas.empty()
+
+
+# --- Prévia da expressão ---
+
+
+@pytest.fixture
+def previas_desenhadas(monkeypatch):
+    from src.ui import painel_resultado
+
+    desenhadas = []
+
+    def renderizar(area, formula, linha=1):
+        widget = WidgetFalso(area)
+        widget.visivel = True
+        widget.formula = formula
+        widget.linha = linha
+        desenhadas.append(widget)
+        return widget
+
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", renderizar)
+    return desenhadas
+
+
+def previa_atual(raiz):
+    area = encontrar_nome(raiz, "previa_expressao")
+    return [
+        filho.formula
+        for filho in area.filhos
+        if hasattr(filho, "formula") and not getattr(filho, "destruido", False)
+    ]
+
+
+def test_previa_espera_o_fim_da_digitacao(janela_sem_tela, previas_desenhadas):
+    entrada = entrada_do_campo(janela_sem_tela, "Expressão")
+    for texto in ("x", "x^", "x^2"):
+        entrada.insert(0, texto)
+
+    assert len(janela_sem_tela.previas) == 1
+    assert previas_desenhadas == []
+
+    janela_sem_tela.executar_previa()
+
+    assert previa_atual(janela_sem_tela) == ["$x^{2}$"]
+    assert [widget.linha for widget in previas_desenhadas] == [0]
+    assert janela_sem_tela.previas == []
+
+
+def test_previa_invalida_fica_vazia_sem_mensagem_de_erro(
+    janela_sem_tela, previas_desenhadas
+):
+    entrada = entrada_do_campo(janela_sem_tela, "Expressão")
+    entrada.insert(0, "x^2")
+    janela_sem_tela.executar_previa()
+    assert previa_atual(janela_sem_tela) == ["$x^{2}$"]
+
+    for texto in ("sen(x", "x^^2", ""):
+        entrada.insert(0, texto)
+        janela_sem_tela.executar_previa()
+
+        assert previa_atual(janela_sem_tela) == []
+        assert erro_do_campo(janela_sem_tela, "Expressão").opcoes["text"] == ""
+        assert erro_do_campo(janela_sem_tela, "Mensagens").opcoes["text"] == ""
+    assert previas_desenhadas[0].destruido
+
+
+def test_previa_nao_altera_o_resultado_do_calculo(janela_sem_tela, previas_desenhadas):
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    janela_sem_tela.executar_previa()
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+    assert previa_atual(janela_sem_tela) == ["$x^{2}$"]
+    assert janela_sem_tela.previas == []
+
+
+def test_exemplo_do_menu_atualiza_a_previa(janela_sem_tela, previas_desenhadas):
+    escolher_exemplo(janela_sem_tela, "Definida: sen(x) de 0 a pi")
+
+    assert len(janela_sem_tela.previas) == 1
+    janela_sem_tela.executar_previa()
+
+    assert previa_atual(janela_sem_tela) == [r"$\sin{\left(x \right)}$"]
+    assert janela_sem_tela.despachante.tarefas == []
+
+
+def test_fechar_cancela_previa_pendente_e_descarta_figura(
+    janela_sem_tela, previas_desenhadas
+):
+    entrada = entrada_do_campo(janela_sem_tela, "Expressão")
+    entrada.insert(0, "x^2")
+    janela_sem_tela.executar_previa()
+    entrada.insert(0, "x^3")
+    assert len(janela_sem_tela.previas) == 1
+
+    janela_sem_tela.protocolos["WM_DELETE_WINDOW"]()
+
+    assert janela_sem_tela.previas == []
+    assert previas_desenhadas[0].destruido
+    assert janela_sem_tela.destruido
+
+
+# --- Cálculo em processo separado: cancelar, tempo esgotado e novo cálculo ---
+
+TEMPO_LIMITE_TESTE = 1.0
+TEMPO_LIMITE_FOLGADO = 60.0
+
+
+def tarefa_de_teste(tipo, expressao, inferior, superior):
+    """Roda no processo de cálculo no lugar de ``calcular_tarefa``.
+
+    ``lento:<pasta>`` simula um cálculo que nunca termina e ocupa a CPU;
+    ``espera:<pasta>`` espera o arquivo ``liberar`` e então calcula ``x^2``.
+    Nos dois casos, o PID do processo é registrado na pasta.
+    """
+    from src.ui.tarefas import calcular_tarefa
+
+    modo, _, pasta = expressao.partition(":")
+    if modo in ("lento", "espera"):
+        pasta = Path(pasta)
+        (pasta / f"{os.getpid()}.pid").touch()
+        while modo == "lento" or not (pasta / "liberar").exists():
+            if modo == "espera":
+                time.sleep(0.01)
+        expressao = "x^2"
+    return calcular_tarefa(tipo, expressao, inferior, superior)
+
+
+def pid_do_processo(_argumento):
+    return os.getpid()
+
+
+def aguardar(condicao, limite=30):
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim:
+        if condicao():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def pids_iniciados(pasta):
+    return [int(arquivo.stem) for arquivo in sorted(pasta.glob("*.pid"))]
+
+
+def processo_ativo(pid):
+    return pid in {filho.pid for filho in multiprocessing.active_children()}
+
+
+def processar_ate(raiz, condicao, limite=30):
+    def verificar():
+        raiz.executar_agendado()
+        return condicao()
+
+    return aguardar(verificar, limite)
+
+
+def janela_com_processo(monkeypatch, tempo_limite=TEMPO_LIMITE_FOLGADO):
+    from src.ui import controlador
+    from src.ui.despachante import Despachante
+
+    class DespachanteReal(Despachante):
+        instancia = None
+
+        def __init__(self):
+            super().__init__(tempo_limite=tempo_limite)
+            type(self).instancia = self
+
+    monkeypatch.setattr(controlador, "calcular_tarefa", tarefa_de_teste)
+    return montar_janela_falsa(monkeypatch, DespachanteReal)
+
+
+@pytest.fixture
+def janela_real(monkeypatch):
+    from src.ui import painel_grafico, painel_resultado
+
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(painel_grafico, "incorporar_grafico", lambda *_: WidgetFalso())
+    raiz = janela_com_processo(monkeypatch)
+    yield raiz
+    if not getattr(raiz, "destruido", False):
+        raiz.protocolos["WM_DELETE_WINDOW"]()
+
+
+def test_tempo_limite_fica_numa_constante_unica():
+    from src.ui import despachante
+
+    assert despachante.TEMPO_LIMITE_CALCULO == 10
+    assert despachante.Despachante.__init__.__defaults__ == (
+        despachante.TEMPO_LIMITE_CALCULO,
+    )
+    assert despachante.mensagem_tempo_esgotado(10.0) == (
+        "Tempo esgotado: o cálculo passou de 10 s e foi interrompido."
+    )
+    assert "0,5 s" in despachante.mensagem_tempo_esgotado(0.5)
+
+
+def test_cancelar_habilitado_somente_durante_o_calculo(janela_controlada):
+    cancelar = botao(janela_controlada, "Cancelar")
+    assert cancelar.opcoes["state"] == "disabled"
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+
+    botao(janela_controlada, "Calcular").invoke()
+    assert cancelar.opcoes["state"] == "normal"
+
+    janela_controlada.despachante.executar_proxima()
+    janela_controlada.executar_agendado()
+    assert cancelar.opcoes["state"] == "disabled"
+
+
+def test_cancelar_descarta_resposta_e_mostra_mensagem(janela_controlada):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    tarefa = janela_controlada.despachante.tarefas.pop(0)
+
+    botao(janela_controlada, "Cancelar").invoke()
+    janela_controlada.despachante.concluir(tarefa)
+    janela_controlada.executar_agendado()
+
+    assert erro_do_campo(janela_controlada, "Mensagens").opcoes["text"] == (
+        "Cálculo cancelado."
+    )
+    assert estado_calculo(janela_controlada) == ""
+    assert resultado_textual(janela_controlada).get("1.0", "end-1c") == ""
+    assert botao(janela_controlada, "Cancelar").opcoes["state"] == "disabled"
+    assert botao(janela_controlada, "Copiar").opcoes["state"] == "disabled"
+    assert janela_controlada.agendados == []
+
+
+def test_calculo_envia_tarefa_para_processo_separado(janela_controlada):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    enviados = []
+    original = janela_controlada.despachante.enviar
+    janela_controlada.despachante.enviar = lambda *args, **opcoes: (
+        enviados.append(opcoes) or original(*args, **opcoes)
+    )
+
+    botao(janela_controlada, "Calcular").invoke()
+
+    assert enviados[0]["em_processo"] is True
+
+
+def test_cancelar_encerra_o_processo_e_permite_novo_calculo(janela_real, tmp_path):
+    entrada = entrada_do_campo(janela_real, "Expressão")
+    entrada.insert(0, f"lento:{tmp_path}")
+    botao(janela_real, "Calcular").invoke()
+    assert aguardar(lambda: pids_iniciados(tmp_path))
+    (pid,) = pids_iniciados(tmp_path)
+    assert processo_ativo(pid)
+    assert botao(janela_real, "Cancelar").opcoes["state"] == "normal"
+
+    botao(janela_real, "Cancelar").invoke()
+
+    assert erro_do_campo(janela_real, "Mensagens").opcoes["text"] == (
+        "Cálculo cancelado."
+    )
+    assert estado_calculo(janela_real) == ""
+    assert botao(janela_real, "Cancelar").opcoes["state"] == "disabled"
+    assert aguardar(lambda: not processo_ativo(pid))
+
+    entrada.insert(0, "x^2")
+    botao(janela_real, "Calcular").invoke()
+    assert processar_ate(janela_real, lambda: texto_visivel(janela_real, "x**3/3 + C"))
+    assert erro_do_campo(janela_real, "Mensagens").opcoes["text"] == ""
+
+
+def test_tempo_esgotado_encerra_o_processo_e_avisa(monkeypatch, tmp_path):
+    raiz = janela_com_processo(monkeypatch, tempo_limite=TEMPO_LIMITE_TESTE)
+    try:
+        entrada_do_campo(raiz, "Expressão").insert(0, f"lento:{tmp_path}")
+        inicio = time.monotonic()
+        botao(raiz, "Calcular").invoke()
+
+        assert processar_ate(raiz, lambda: estado_calculo(raiz) == "")
+        assert time.monotonic() - inicio >= TEMPO_LIMITE_TESTE
+        assert erro_do_campo(raiz, "Mensagens").opcoes["text"] == (
+            "Tempo esgotado: o cálculo passou de 1 s e foi interrompido."
+        )
+        assert botao(raiz, "Cancelar").opcoes["state"] == "disabled"
+        assert botao(raiz, "Copiar").opcoes["state"] == "disabled"
+        assert aguardar(
+            lambda: not any(processo_ativo(pid) for pid in pids_iniciados(tmp_path))
+        )
+    finally:
+        raiz.protocolos["WM_DELETE_WINDOW"]()
+
+
+def test_novo_calculo_durante_outro_encerra_o_anterior(janela_real, tmp_path):
+    entrada = entrada_do_campo(janela_real, "Expressão")
+    entrada.insert(0, f"lento:{tmp_path}")
+    botao(janela_real, "Calcular").invoke()
+    assert aguardar(lambda: pids_iniciados(tmp_path))
+    (antigo,) = pids_iniciados(tmp_path)
+
+    botao(janela_real, "Calcular").invoke()
+
+    assert aguardar(lambda: len(pids_iniciados(tmp_path)) == 2)
+    (novo,) = set(pids_iniciados(tmp_path)) - {antigo}
+    assert aguardar(lambda: not processo_ativo(antigo))
+    assert processo_ativo(novo)
+    assert estado_calculo(janela_real) == "Calculando..."
+    assert erro_do_campo(janela_real, "Mensagens").opcoes["text"] == ""
+
+    entrada.insert(0, "x^2")
+    botao(janela_real, "Calcular").invoke()
+
+    assert processar_ate(janela_real, lambda: texto_visivel(janela_real, "x**3/3 + C"))
+    assert aguardar(lambda: not processo_ativo(novo))
+    assert processar_ate(janela_real, lambda: estado_calculo(janela_real) == "")
+
+
+@pytest.mark.parametrize("acao", ["limpar", "exemplo", "enter", "fechar"])
+def test_limpar_saida_ou_fechar_encerra_processo_em_andamento(
+    janela_real, tmp_path, acao
+):
+    entrada = entrada_do_campo(janela_real, "Expressão")
+    entrada.insert(0, f"lento:{tmp_path}")
+    botao(janela_real, "Calcular").invoke()
+    assert aguardar(lambda: pids_iniciados(tmp_path))
+    (pid,) = pids_iniciados(tmp_path)
+
+    if acao in ("limpar", "exemplo"):
+        if acao == "limpar":
+            entrada.insert(0, "x")
+        else:
+            escolher_exemplo(janela_real, "Indefinida: x*ln(x)")
+        assert botao(janela_real, "Cancelar").opcoes["state"] == "disabled"
+        assert estado_calculo(janela_real) == ""
+    elif acao == "enter":
+        apertar_enter(entrada)
+        assert aguardar(lambda: len(pids_iniciados(tmp_path)) == 2)
+        assert botao(janela_real, "Cancelar").opcoes["state"] == "normal"
+    else:
+        janela_real.protocolos["WM_DELETE_WINDOW"]()
+        assert janela_real.destruido
+
+    assert aguardar(lambda: not processo_ativo(pid))
+
+
+def test_processo_de_calculo_e_reaproveitado_e_fechado_ao_sair():
+    from src.ui.despachante import Despachante
+
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar("calculo", pid_do_processo, (1,), em_processo=True)
+        primeira = despachante.respostas.get(timeout=30)
+        despachante.enviar("calculo", pid_do_processo, (2,), em_processo=True)
+        segunda = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    pid = primeira[2]
+    assert pid != os.getpid()
+    assert segunda[2] == pid
+    assert aguardar(lambda: not processo_ativo(pid))
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "resultado", "inferior"),
+    [
+        (("indefinida", "sen(x)*x", "", ""), "-x*cos(x) + sin(x)", None),
+        (("definida", "1/raiz(x)", "0", "1"), "2", "0"),
+    ],
+)
+def test_entrada_e_resultado_do_calculo_passam_por_pickle(
+    argumentos, resultado, inferior
+):
+    import sympy as sp
+
+    from src.ui.despachante import Despachante
+    from src.ui.interface import ResultadoIntegral
+    from src.ui.tarefas import calcular_tarefa
+
+    local = calcular_tarefa(*argumentos)
+    assert pickle.loads(pickle.dumps(argumentos)) == argumentos
+    assert pickle.loads(pickle.dumps(local)) == local
+
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar("calculo", calcular_tarefa, argumentos, em_processo=True)
+        _tipo, _id, resposta, erro = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    assert erro is None
+    assert resposta == local
+    assert isinstance(resposta[0], ResultadoIntegral)
+    assert resposta[0].resultado == sp.sympify(resultado)
+    assert resposta[0].limite_inferior == (
+        None if inferior is None else sp.sympify(inferior)
+    )
+
+
+def test_erro_do_processo_mantem_mensagem_e_campo():
+    from src.ui.despachante import Despachante
+    from src.ui.tarefas import calcular_tarefa
+
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar(
+            "calculo", calcular_tarefa, ("definida", "x", "1+", "2"), em_processo=True
+        )
+        _tipo, _id, resposta, erro = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    mensagem, campo = erro
+    assert resposta is None
+    assert "Limite inválido" in mensagem
+    assert campo is not None
+
+
+# --- Histórico dos cálculos da sessão ---
+
+
+def lista_historico(raiz):
+    return encontrar_nome(raiz, "lista_historico")
+
+
+def calcular(raiz, tipo, expressao, inferior="", superior=""):
+    encontrar_texto(raiz, tipo.capitalize()).invoke()
+    entrada_do_campo(raiz, "Expressão").insert(0, expressao)
+    entrada_do_campo(raiz, "Limite inferior").insert(0, inferior)
+    entrada_do_campo(raiz, "Limite superior").insert(0, superior)
+    botao(raiz, "Calcular").invoke()
+
+
+def test_historico_fica_a_direita_e_comeca_vazio(janela_sem_tela):
+    lista = lista_historico(janela_sem_tela)
+
+    assert lista.linhas == []
+    assert visivel(lista)
+    assert visivel(botao(janela_sem_tela, "Limpar histórico"))
+
+
+def test_calculo_bem_sucedido_entra_no_historico(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    calcular(janela_sem_tela, "definida", "x^2", "0", "2")
+
+    assert lista_historico(janela_sem_tela).linhas == [
+        "∫ x^2 dx, de 0 a 2 = 8/3",
+        "∫ x^2 dx = x**3/3 + C",
+    ]
+
+
+def test_repetir_o_calculo_nao_duplica_o_item(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert lista_historico(janela_sem_tela).linhas == ["∫ x^2 dx = x**3/3 + C"]
+
+
+def test_erro_nao_entra_no_historico(janela_sem_tela):
+    calcular(janela_sem_tela, "indefinida", "x^^2")
+    calcular(janela_sem_tela, "definida", "x", "1+", "2")
+
+    assert erro_do_campo(janela_sem_tela, "Limite inferior").opcoes["text"]
+    assert lista_historico(janela_sem_tela).linhas == []
+
+
+def test_cancelamento_nao_entra_no_historico(janela_controlada):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    tarefa = janela_controlada.despachante.tarefas.pop(0)
+
+    botao(janela_controlada, "Cancelar").invoke()
+    janela_controlada.despachante.concluir(tarefa)
+    janela_controlada.executar_agendado()
+
+    assert lista_historico(janela_controlada).linhas == []
+
+
+def test_tempo_esgotado_nao_entra_no_historico(janela_controlada):
+    from src.ui.despachante import mensagem_tempo_esgotado
+
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    tipo, identificador, _operacao, _argumentos = (
+        janela_controlada.despachante.tarefas.pop(0)
+    )
+    # Mesma resposta que o despachante real devolve quando o tempo acaba.
+    erro = (mensagem_tempo_esgotado(10.0), None)
+    janela_controlada.despachante.respostas.put((tipo, identificador, None, erro))
+    janela_controlada.executar_agendado()
+
+    assert (
+        "Tempo esgotado" in erro_do_campo(janela_controlada, "Mensagens").opcoes["text"]
+    )
+    assert lista_historico(janela_controlada).linhas == []
+
+
+def test_clicar_no_historico_preenche_sem_calcular(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "definida", "sen(x)", "0", "pi")
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+
+    lista_historico(janela_sem_tela).clicar(1)
+
+    assert encontrar_texto(janela_sem_tela, "Definida").opcoes["variable"].get() == (
+        "definida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "sen(x)"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == "0"
+    assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "pi"
+    assert visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert not visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+    assert not texto_visivel(janela_sem_tela, "x**3/3 + C")
+    assert resultado_textual(janela_sem_tela).get("1.0", "end-1c") == ""
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
+    assert janela_sem_tela.despachante.tarefas == []
+    assert janela_sem_tela.despachante.respostas.empty()
+    assert estado_calculo(janela_sem_tela) == ""
+    assert len(lista_historico(janela_sem_tela).linhas) == 2
+
+    botao(janela_sem_tela, "Calcular").invoke()
+    assert texto_visivel(janela_sem_tela, "2")
+
+
+def test_clicar_em_item_indefinido_esconde_limites(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    calcular(janela_sem_tela, "definida", "x^2", "0", "2")
+
+    lista_historico(janela_sem_tela).clicar(1)
+
+    assert encontrar_texto(janela_sem_tela, "Indefinida").opcoes["variable"].get() == (
+        "indefinida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "x^2"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == ""
+    assert not visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+
+
+def test_selecao_vazia_nao_altera_formulario(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    lista = lista_historico(janela_sem_tela)
+    lista.selecao = ()
+
+    lista.opcoes["ligacoes"]["<<ListboxSelect>>"](SimpleNamespace(widget=lista))
+
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+
+
+def test_limpar_historico_esvazia_a_lista(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    calcular(janela_sem_tela, "indefinida", "sen(x)")
+
+    botao(janela_sem_tela, "Limpar histórico").invoke()
+
+    assert lista_historico(janela_sem_tela).linhas == []
+    assert texto_visivel(janela_sem_tela, "-cos(x) + C")
+
+
+def menu_da_barra(raiz, rotulo):
+    return next(
+        opcoes["menu"]
+        for tipo, opcoes in raiz.opcoes["menu"].itens
+        if tipo == "cascade" and opcoes["label"] == rotulo
+    )
+
+
+def escolher_ajuda(raiz, rotulo):
+    next(
+        opcoes
+        for tipo, opcoes in menu_da_barra(raiz, "Ajuda").itens
+        if tipo == "command" and opcoes["label"] == rotulo
+    )["command"]()
+
+
+def dialogos_abertos(raiz):
+    return [
+        widget
+        for widget in raiz.filhos
+        if isinstance(widget, ToplevelFalsa) and not widget.destruido
+    ]
+
+
+def test_menu_ajuda_vem_depois_de_exemplos_com_dois_itens(janela_sem_tela):
+    cascatas = [
+        opcoes["label"]
+        for tipo, opcoes in janela_sem_tela.opcoes["menu"].itens
+        if tipo == "cascade"
+    ]
+    itens = menu_da_barra(janela_sem_tela, "Ajuda").itens
+
+    assert cascatas == ["Exemplos", "Ajuda"]
+    assert [(tipo, opcoes["label"]) for tipo, opcoes in itens] == [
+        ("command", "Como escrever expressões"),
+        ("command", "Sobre"),
+    ]
+
+
+def test_ajuda_abre_janela_modal_com_o_dicionario(janela_sem_tela):
+    from src.ui.ajuda import texto_ajuda
+
+    escolher_ajuda(janela_sem_tela, "Como escrever expressões")
+
+    [dialogo] = dialogos_abertos(janela_sem_tela)
+    texto = encontrar_nome(dialogo, "texto_ajuda")
+    assert dialogo.titulo == "Como escrever expressões"
+    assert dialogo.mestre is janela_sem_tela
+    assert dialogo.com_grab
+    assert texto.get("1.0", "end-1c") == texto_ajuda()
+    assert texto.opcoes["state"] == "disabled"
+
+
+def test_sobre_mostra_nome_versao_licenca_e_repositorio(janela_sem_tela):
+    from src import __version__
+
+    escolher_ajuda(janela_sem_tela, "Sobre")
+
+    [dialogo] = dialogos_abertos(janela_sem_tela)
+    assert dialogo.titulo == "Sobre"
+    assert dialogo.com_grab
+    assert texto_visivel(dialogo, "Calculadora de integrais")
+    assert encontrar_nome(dialogo, "versao").opcoes["text"] == f"Versão {__version__}"
+    assert texto_visivel(dialogo, "Licença MIT")
+    link = encontrar_nome(dialogo, "link")
+    assert link.opcoes["text"] == "https://github.com/PedroViniciusMD/c2-integral"
+
+
+def test_link_do_sobre_abre_o_repositorio(janela_sem_tela, monkeypatch):
+    from src.ui import dialogos
+
+    abertos = []
+    monkeypatch.setattr(dialogos.webbrowser, "open", abertos.append)
+    escolher_ajuda(janela_sem_tela, "Sobre")
+    link = encontrar_nome(dialogos_abertos(janela_sem_tela)[0], "link")
+
+    link.opcoes["ligacoes"]["<Button-1>"](SimpleNamespace(widget=link))
+
+    assert abertos == ["https://github.com/PedroViniciusMD/c2-integral"]
+
+
+@pytest.mark.parametrize("rotulo", ["Como escrever expressões", "Sobre"])
+@pytest.mark.parametrize("modo", ["Esc", "Fechar", "X"])
+def test_dialogo_fecha_com_esc_botao_ou_x(janela_sem_tela, rotulo, modo):
+    escolher_ajuda(janela_sem_tela, rotulo)
+    [dialogo] = dialogos_abertos(janela_sem_tela)
+
+    if modo == "Esc":
+        dialogo.opcoes["ligacoes"]["<Escape>"](SimpleNamespace(widget=dialogo))
+    elif modo == "Fechar":
+        botao(dialogo, "Fechar").invoke()
+    else:
+        dialogo.protocolos["WM_DELETE_WINDOW"]()
+
+    assert dialogo.destruido and not dialogo.com_grab
+    assert dialogos_abertos(janela_sem_tela) == []
+
+
+def test_menu_abre_um_dialogo_por_vez(janela_sem_tela):
+    escolher_ajuda(janela_sem_tela, "Sobre")
+    escolher_ajuda(janela_sem_tela, "Sobre")
+    [sobre] = dialogos_abertos(janela_sem_tela)
+
+    escolher_ajuda(janela_sem_tela, "Como escrever expressões")
+
+    [ajuda] = dialogos_abertos(janela_sem_tela)
+    assert sobre.destruido
+    assert ajuda.titulo == "Como escrever expressões"
+
+
+@pytest.mark.parametrize("rotulo", ["Como escrever expressões", "Sobre"])
+def test_dialogo_aberto_nao_bloqueia_calculo_em_andamento(
+    janela_controlada, renderizacao_falha, rotulo
+):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    assert estado_calculo(janela_controlada) == "Calculando..."
+
+    escolher_ajuda(janela_controlada, rotulo)
+    janela_controlada.despachante.executar_proxima()
+    janela_controlada.executar_agendado()
+
+    assert texto_visivel(janela_controlada, "x**3/3 + C")
+    assert len(dialogos_abertos(janela_controlada)) == 1

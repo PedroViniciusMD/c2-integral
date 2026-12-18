@@ -6,6 +6,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-18
+
+### Adicionado
+
+- A tecla Enter em qualquer campo do formulário calcula a integral, como o botão Calcular.
+- Menu Exemplos com integrais prontas que preenchem o tipo, a expressão e os limites, sem calcular sozinho.
+- Botão **Cancelar**, que interrompe o cálculo em andamento, e limite de 10 segundos por cálculo, com as mensagens "Cálculo cancelado." e "Tempo esgotado".
+- Pré-visualização da expressão em notação matemática logo abaixo do campo Expressão, atualizada durante a digitação e ao escolher um exemplo.
+- Histórico com os últimos 20 cálculos bem-sucedidos da sessão: clicar num item preenche o formulário sem calcular, e o botão **Limpar histórico** esvazia a lista.
+- Menu **Ajuda** com a janela **Como escrever expressões**, que resume a sintaxe, as funções e constantes aceitas e os atalhos, e a janela **Sobre**, com a versão, a licença e o link do repositório. As duas fecham com Esc.
+
 ## [0.1.1] - 2026-12-17
 
 ### Adicionado
@@ -49,6 +60,7 @@ Primeira versão pública da Calculadora de Integrais.
 - Algumas integrais não têm solução simbólica e são informadas como "não resolvidas".
 - Cálculos pesados podem demorar e ainda não podem ser cancelados.
 
-[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.1...HEAD
+[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0

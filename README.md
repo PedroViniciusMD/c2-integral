@@ -4,7 +4,7 @@
 
 Calculadora de integrais em Python com interface gráfica. O projeto recebe uma expressão matemática em função de `x`, calcula sua integral com SymPy e apresenta o resultado e o gráfico da função informada.
 
-**Versão atual:** 0.1.1. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
+**Versão atual:** 0.2.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
 
 ## 1. Objetivo e funcionalidades
 
@@ -18,13 +18,13 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 
 ## 2. Download
 
-O aplicativo pronto para uso está na página da [release v0.1.1](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.1). Não é preciso instalar Python.
+O aplicativo pronto para uso está na página da [release v0.2.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.2.0). Não é preciso instalar Python.
 
 | Sistema | Arquivo |
 |---|---|
-| macOS (Apple Silicon) | `calculadora-integrais-v0.1.1-macos-arm64.zip` |
-| Windows | `calculadora-integrais-v0.1.1-windows.zip` |
-| Linux | `calculadora-integrais-v0.1.1-linux.tar.gz` |
+| macOS (Apple Silicon) | `calculadora-integrais-v0.2.0-macos-arm64.zip` |
+| Windows | `calculadora-integrais-v0.2.0-windows.zip` |
+| Linux | `calculadora-integrais-v0.2.0-linux.tar.gz` |
 
 Baixe o arquivo do seu sistema, descompacte e abra o aplicativo. A primeira abertura pode levar alguns segundos a mais.
 
@@ -92,6 +92,39 @@ Esse exemplo corresponde a ∫₀² x² dx = 8/3. A ordem dos limites é mantida
 
 Para experimentar uma singularidade integrável, informe **Expressão** `1/raiz(x)`, **Limite inferior** `0` e **Limite superior** `1`. O resultado será `2`.
 
+### Pré-visualização da expressão
+
+Enquanto você digita no campo **Expressão**, a calculadora mostra logo abaixo dele a expressão em notação matemática. Por exemplo, `1/raiz(x)` aparece como a fração 1 sobre √x. A prévia é atualizada quando você para de digitar por um instante, e também quando um exemplo do menu **Exemplos** preenche o campo.
+
+Se a expressão estiver vazia, incompleta (como `sen(x`) ou inválida, a prévia fica em branco, sem mensagem de erro. Os erros continuam aparecendo só ao clicar em **Calcular**. A prévia mostra a expressão como foi digitada, sem simplificar: `2x + 3x` aparece como 2x + 3x, e não como 5x.
+
+### Tecla Enter
+
+Em vez de clicar em **Calcular**, você pode pressionar **Enter** em qualquer campo do formulário (**Expressão**, **Limite inferior** ou **Limite superior**).
+
+### Menu Exemplos
+
+O menu **Exemplos** traz integrais prontas, indefinidas e definidas, como `x*ln(x)`, `sen(x)` de `0` a `pi` e `1/raiz(x)` de `0` a `1`. Ao escolher um exemplo, a calculadora seleciona o tipo da integral e preenche a expressão e os limites, substituindo o que estava digitado. O cálculo não começa sozinho: confira ou edite os campos e clique em **Calcular** ou pressione **Enter**.
+
+### Cancelar um cálculo demorado
+
+Enquanto a calculadora mostra **Calculando...**, o botão **Cancelar** fica habilitado. Ao clicar nele, o cálculo é interrompido e a área de mensagens mostra **Cálculo cancelado.** Clicar em **Calcular** de novo, editar a expressão ou os limites, trocar o tipo de integral ou fechar a janela também interrompem o cálculo em andamento.
+
+Cada cálculo tem um limite de 10 segundos. Se passar disso, ele é interrompido e a mensagem **Tempo esgotado: o cálculo passou de 10 s e foi interrompido.** aparece. Por exemplo, `e^(x^2)*sen(x)*ln(x)` pode atingir esse limite, conforme o computador.
+
+### Histórico
+
+A lista **Histórico**, à direita, guarda os últimos 20 cálculos feitos com sucesso nesta sessão, do mais recente para o mais antigo, cada um com a expressão, os limites e o resultado. Calcular de novo a mesma integral logo em seguida não repete o item, e cálculos com erro, cancelados ou interrompidos por tempo esgotado não entram na lista. Ao clicar num item, a calculadora preenche o tipo, a expressão e os limites, como no menu **Exemplos**, sem calcular sozinha. O botão **Limpar histórico** esvazia a lista. O histórico não é salvo: ele some ao fechar a calculadora.
+
+### Menu Ajuda
+
+O menu **Ajuda** tem dois itens:
+
+- **Como escrever expressões** abre uma janela com o resumo da sintaxe: a variável `x`, as operações (inclusive `^` e a multiplicação implícita, como `2x`), as funções e constantes aceitas e os atalhos e recursos da calculadora (Enter, Cancelar e o limite de tempo, Exemplos, pré-visualização e histórico). É a mesma informação do [dicionário de entradas](#7-dicionário-de-entradas-matemáticas) abaixo.
+- **Sobre** mostra o nome do aplicativo, a versão instalada, a licença e o link do repositório no GitHub, que abre no navegador ao ser clicado.
+
+As duas janelas fecham com **Esc**, com o botão **Fechar** ou pelo X da janela. Enquanto uma delas estiver aberta, a janela principal não recebe cliques nem teclas, mas um cálculo em andamento continua e o resultado aparece normalmente.
+
 ## 7. Dicionário de entradas matemáticas
 
 Digite as expressões no campo **Expressão** usando as formas abaixo. Os exemplos da última coluna podem ser copiados diretamente para a calculadora. A coluna de notação convencional serve para leitura; use a coluna de sintaxe para digitar.
@@ -110,7 +143,10 @@ Digite as expressões no campo **Expressão** usando as formas abaixo. Os exempl
 | Constante π | π | `pi` | `pi*x` |
 | Constante e | e | `e` | `e*x` |
 | Frações | ½, ¾ | `1/2`, `3/4` | `x^(1/2) + 3/4` |
+| Números decimais | 0,5 | `0.5` (com ponto) | `0.5x + 1.25` |
 | Expressão composta | (x + 1)(2x − 1) | Parênteses e `*`; `2x` também é aceito | `(x+1)*(2x-1)` |
+
+Letras maiúsculas e minúsculas são equivalentes: `SEN(X)` é o mesmo que `sen(x)`. O mesmo resumo pode ser consultado na calculadora, em **Ajuda → Como escrever expressões**.
 
 Os mesmos formatos de números e constantes podem ser usados nos campos de limite, por exemplo `1/2`, `pi` e `raiz(2)`. Os limites precisam representar números reais e finitos, sem a variável `x`.
 
@@ -120,7 +156,7 @@ Os mesmos formatos de números e constantes podem ser usados nos campos de limit
 - Uma expressão vazia ou malformada gera erro. O cálculo simbólico também pode não encontrar uma antiderivada ou um resultado definido para certas expressões.
 - Integrais definidas em trechos comprovadamente fora do domínio real são rejeitadas. Singularidades integráveis podem ser calculadas; integrais divergentes são rejeitadas.
 - Os limites de uma integral definida devem ser números reais e finitos. Para a faixa de visualização da integral indefinida, também é necessário que o extremo esquerdo seja menor que o direito.
-- Cálculos pesados podem demorar e ainda não podem ser cancelados.
+- Cálculos que passam de 10 segundos são interrompidos com a mensagem de tempo esgotado, mesmo que o SymPy conseguisse terminá-los com mais tempo.
 
 
 ## Testes automatizados
