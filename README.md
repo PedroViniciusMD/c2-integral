@@ -12,9 +12,10 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 
 - Calcula integrais indefinidas e apresenta a constante de integração `+ C` na interface.
 - Calcula integrais definidas entre limites reais e finitos, inclusive quando a ordem dos limites é invertida.
-- Exibe o resultado em texto, permite copiá-lo e, quando possível, mostra a fórmula formatada.
+- Exibe o resultado em texto, permite copiá-lo e, quando possível, mostra a fórmula formatada. Na integral definida, mostra também o valor aproximado, como `8/3 ≈ 2,6667`.
+- Quando não há solução simbólica para uma integral definida, calcula um valor numérico aproximado.
 - Desenha a função original e, nas integrais definidas, destaca a região entre os limites.
-- Informa erros de entrada, de domínio e de integrais não resolvidas simbolicamente.
+- Informa erros de entrada, de domínio, de integrais divergentes e de integrais indefinidas não resolvidas simbolicamente.
 
 ## 2. Download
 
@@ -86,11 +87,19 @@ Outro exemplo: ao digitar `sen(x)` no campo **Expressão**, o resultado textual 
 1. Selecione **Definida**. Os campos dos limites serão exibidos.
 2. Em **Expressão**, digite `x^2`.
 3. Em **Limite inferior**, digite `0`; em **Limite superior**, digite `2`.
-4. Clique em **Calcular**. O resultado textual será `8/3`.
+4. Clique em **Calcular**. O resultado textual será `8/3 ≈ 2,6667`.
 
-Esse exemplo corresponde a ∫₀² x² dx = 8/3. A ordem dos limites é mantida no cálculo: com os mesmos campos preenchidos como `2` e `0`, respectivamente, o resultado será `-8/3`.
+Esse exemplo corresponde a ∫₀² x² dx = 8/3. A ordem dos limites é mantida no cálculo: com os mesmos campos preenchidos como `2` e `0`, respectivamente, o resultado será `-8/3 ≈ -2,6667`.
 
 Para experimentar uma singularidade integrável, informe **Expressão** `1/raiz(x)`, **Limite inferior** `0` e **Limite superior** `1`. O resultado será `2`.
+
+#### Valor aproximado
+
+Quando o resultado exato não é um número inteiro, a calculadora acrescenta o valor aproximado depois de `≈`, com **5 algarismos significativos** e vírgula decimal. Por exemplo, `e^(x^2)` de `0` a `1` dá `sqrt(pi)*erfi(1)/2 ≈ 1,4627`, e `x` de `0` a `1/3` dá `1/18 ≈ 0,055556`. Valores menores que 0,0001 ou a partir de 100000, em módulo, aparecem em notação científica: `1,2346e5` no texto e 1,2346 × 10⁵ na fórmula. Resultados inteiros ou já decimais não são repetidos.
+
+#### Integral sem solução simbólica
+
+Se o SymPy não encontra a integral definida, a calculadora faz a integração numérica e mostra **Sem solução simbólica. Valor numérico aproximado:** acima do resultado. Por exemplo, `x^x` de `0` a `1` dá `≈ 0,78343`, e `e^(x^x)` de `0` a `1` dá `≈ 2,1975`. Esse cálculo também respeita o botão **Cancelar** e o limite de 10 segundos. Se a integração numérica não convergir, como em `x^x/sen(x)` de `0` a `1`, que é divergente, aparece uma mensagem de erro em vez de um número.
 
 ### Pré-visualização da expressão
 
@@ -153,7 +162,8 @@ Os mesmos formatos de números e constantes podem ser usados nos campos de limit
 ### Limitações conhecidas
 
 - A única variável matemática permitida nas expressões é `x`. Outras variáveis são rejeitadas na validação.
-- Uma expressão vazia ou malformada gera erro. O cálculo simbólico também pode não encontrar uma antiderivada ou um resultado definido para certas expressões.
+- Uma expressão vazia ou malformada gera erro. O cálculo simbólico também pode não encontrar uma antiderivada para certas expressões; na integral indefinida isso gera erro.
+- Na integral definida sem solução simbólica, o resultado é só numérico e aproximado (5 algarismos significativos). A integração numérica pode não convergir em integrandos muito oscilantes, como `x^x*sen(1/x)` de `0` a `1`, e então mostra erro em vez de um número.
 - Integrais definidas em trechos comprovadamente fora do domínio real são rejeitadas. Singularidades integráveis podem ser calculadas; integrais divergentes são rejeitadas.
 - Os limites de uma integral definida devem ser números reais e finitos. Para a faixa de visualização da integral indefinida, também é necessário que o extremo esquerdo seja menor que o direito.
 - Cálculos que passam de 10 segundos são interrompidos com a mensagem de tempo esgotado, mesmo que o SymPy conseguisse terminá-los com mais tempo.
