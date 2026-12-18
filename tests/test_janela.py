@@ -207,6 +207,31 @@ class BotaoFalso(WidgetFalso):
         raiz.executar_agendado()
 
 
+class ListboxFalsa(WidgetFalso):
+    def __init__(self, parent=None, **opcoes):
+        super().__init__(parent, **opcoes)
+        self.linhas = []
+        self.selecao = ()
+
+    def delete(self, _inicio, _fim):
+        self.linhas = []
+        self.selecao = ()
+
+    def insert(self, _indice, texto):
+        self.linhas.append(texto)
+
+    def curselection(self):
+        return self.selecao
+
+    def yview(self, *_args):
+        pass
+
+    def clicar(self, indice):
+        """Seleciona a linha e dispara o evento, como um clique do usuário."""
+        self.selecao = (indice,)
+        self.opcoes["ligacoes"]["<<ListboxSelect>>"](SimpleNamespace(widget=self))
+
+
 class MenuFalso:
     def __init__(self, master=None, **opcoes):
         self.master = master
@@ -373,6 +398,7 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         janela,
         menus,
         painel_grafico,
+        painel_historico,
         painel_resultado,
     )
 
@@ -387,6 +413,7 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         Radiobutton=WidgetFalso,
         StringVar=VariavelFalsa,
         Menu=MenuFalso,
+        Listbox=ListboxFalsa,
     )
     for modulo in (
         janela,
@@ -394,6 +421,7 @@ def montar_janela_falsa(monkeypatch, classe_despachante):
         acoes,
         painel_resultado,
         painel_grafico,
+        painel_historico,
         menus,
     ):
         monkeypatch.setattr(modulo, "tk", tk_falso)
@@ -1958,3 +1986,144 @@ def test_erro_do_processo_mantem_mensagem_e_campo():
     assert resposta is None
     assert "Limite inválido" in mensagem
     assert campo is not None
+
+
+# --- Histórico dos cálculos da sessão ---
+
+
+def lista_historico(raiz):
+    return encontrar_nome(raiz, "lista_historico")
+
+
+def calcular(raiz, tipo, expressao, inferior="", superior=""):
+    encontrar_texto(raiz, tipo.capitalize()).invoke()
+    entrada_do_campo(raiz, "Expressão").insert(0, expressao)
+    entrada_do_campo(raiz, "Limite inferior").insert(0, inferior)
+    entrada_do_campo(raiz, "Limite superior").insert(0, superior)
+    botao(raiz, "Calcular").invoke()
+
+
+def test_historico_fica_a_direita_e_comeca_vazio(janela_sem_tela):
+    lista = lista_historico(janela_sem_tela)
+
+    assert lista.linhas == []
+    assert visivel(lista)
+    assert visivel(botao(janela_sem_tela, "Limpar histórico"))
+
+
+def test_calculo_bem_sucedido_entra_no_historico(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    calcular(janela_sem_tela, "definida", "x^2", "0", "2")
+
+    assert lista_historico(janela_sem_tela).linhas == [
+        "∫ x^2 dx, de 0 a 2 = 8/3",
+        "∫ x^2 dx = x**3/3 + C",
+    ]
+
+
+def test_repetir_o_calculo_nao_duplica_o_item(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert lista_historico(janela_sem_tela).linhas == ["∫ x^2 dx = x**3/3 + C"]
+
+
+def test_erro_nao_entra_no_historico(janela_sem_tela):
+    calcular(janela_sem_tela, "indefinida", "x^^2")
+    calcular(janela_sem_tela, "definida", "x", "1+", "2")
+
+    assert erro_do_campo(janela_sem_tela, "Limite inferior").opcoes["text"]
+    assert lista_historico(janela_sem_tela).linhas == []
+
+
+def test_cancelamento_nao_entra_no_historico(janela_controlada):
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    tarefa = janela_controlada.despachante.tarefas.pop(0)
+
+    botao(janela_controlada, "Cancelar").invoke()
+    janela_controlada.despachante.concluir(tarefa)
+    janela_controlada.executar_agendado()
+
+    assert lista_historico(janela_controlada).linhas == []
+
+
+def test_tempo_esgotado_nao_entra_no_historico(janela_controlada):
+    from src.ui.despachante import mensagem_tempo_esgotado
+
+    entrada_do_campo(janela_controlada, "Expressão").insert(0, "x^2")
+    botao(janela_controlada, "Calcular").invoke()
+    tipo, identificador, _operacao, _argumentos = (
+        janela_controlada.despachante.tarefas.pop(0)
+    )
+    # Mesma resposta que o despachante real devolve quando o tempo acaba.
+    erro = (mensagem_tempo_esgotado(10.0), None)
+    janela_controlada.despachante.respostas.put((tipo, identificador, None, erro))
+    janela_controlada.executar_agendado()
+
+    assert (
+        "Tempo esgotado" in erro_do_campo(janela_controlada, "Mensagens").opcoes["text"]
+    )
+    assert lista_historico(janela_controlada).linhas == []
+
+
+def test_clicar_no_historico_preenche_sem_calcular(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "definida", "sen(x)", "0", "pi")
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+
+    lista_historico(janela_sem_tela).clicar(1)
+
+    assert encontrar_texto(janela_sem_tela, "Definida").opcoes["variable"].get() == (
+        "definida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "sen(x)"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == "0"
+    assert entrada_do_campo(janela_sem_tela, "Limite superior").get() == "pi"
+    assert visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert not visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+    assert not texto_visivel(janela_sem_tela, "x**3/3 + C")
+    assert resultado_textual(janela_sem_tela).get("1.0", "end-1c") == ""
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
+    assert janela_sem_tela.despachante.tarefas == []
+    assert janela_sem_tela.despachante.respostas.empty()
+    assert estado_calculo(janela_sem_tela) == ""
+    assert len(lista_historico(janela_sem_tela).linhas) == 2
+
+    botao(janela_sem_tela, "Calcular").invoke()
+    assert texto_visivel(janela_sem_tela, "2")
+
+
+def test_clicar_em_item_indefinido_esconde_limites(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    calcular(janela_sem_tela, "definida", "x^2", "0", "2")
+
+    lista_historico(janela_sem_tela).clicar(1)
+
+    assert encontrar_texto(janela_sem_tela, "Indefinida").opcoes["variable"].get() == (
+        "indefinida"
+    )
+    assert entrada_do_campo(janela_sem_tela, "Expressão").get() == "x^2"
+    assert entrada_do_campo(janela_sem_tela, "Limite inferior").get() == ""
+    assert not visivel(entrada_do_campo(janela_sem_tela, "Limite inferior"))
+    assert visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
+
+
+def test_selecao_vazia_nao_altera_formulario(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    lista = lista_historico(janela_sem_tela)
+    lista.selecao = ()
+
+    lista.opcoes["ligacoes"]["<<ListboxSelect>>"](SimpleNamespace(widget=lista))
+
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+
+
+def test_limpar_historico_esvazia_a_lista(janela_sem_tela, renderizacao_falha):
+    calcular(janela_sem_tela, "indefinida", "x^2")
+    calcular(janela_sem_tela, "indefinida", "sen(x)")
+
+    botao(janela_sem_tela, "Limpar histórico").invoke()
+
+    assert lista_historico(janela_sem_tela).linhas == []
+    assert texto_visivel(janela_sem_tela, "-cos(x) + C")
