@@ -112,6 +112,10 @@ Enquanto a calculadora mostra **Calculando...**, o botão **Cancelar** fica habi
 
 Cada cálculo tem um limite de 10 segundos. Se passar disso, ele é interrompido e a mensagem **Tempo esgotado: o cálculo passou de 10 s e foi interrompido.** aparece. Por exemplo, `e^(x^2)*sen(x)*ln(x)` pode atingir esse limite, conforme o computador.
 
+### Histórico
+
+A lista **Histórico**, à direita, guarda os últimos 20 cálculos feitos com sucesso nesta sessão, do mais recente para o mais antigo, cada um com a expressão, os limites e o resultado. Calcular de novo a mesma integral logo em seguida não repete o item, e cálculos com erro, cancelados ou interrompidos por tempo esgotado não entram na lista. Ao clicar num item, a calculadora preenche o tipo, a expressão e os limites, como no menu **Exemplos**, sem calcular sozinha. O botão **Limpar histórico** esvazia a lista. O histórico não é salvo: ele some ao fechar a calculadora.
+
 ## 7. Dicionário de entradas matemáticas
 
 Digite as expressões no campo **Expressão** usando as formas abaixo. Os exemplos da última coluna podem ser copiados diretamente para a calculadora. A coluna de notação convencional serve para leitura; use a coluna de sintaxe para digitar.
