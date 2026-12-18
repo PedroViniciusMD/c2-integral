@@ -92,6 +92,14 @@ Esse exemplo corresponde a ∫₀² x² dx = 8/3. A ordem dos limites é mantida
 
 Para experimentar uma singularidade integrável, informe **Expressão** `1/raiz(x)`, **Limite inferior** `0` e **Limite superior** `1`. O resultado será `2`.
 
+### Tecla Enter
+
+Em vez de clicar em **Calcular**, você pode pressionar **Enter** em qualquer campo do formulário (**Expressão**, **Limite inferior** ou **Limite superior**).
+
+### Menu Exemplos
+
+O menu **Exemplos** traz integrais prontas, indefinidas e definidas, como `x*ln(x)`, `sen(x)` de `0` a `pi` e `1/raiz(x)` de `0` a `1`. Ao escolher um exemplo, a calculadora seleciona o tipo da integral e preenche a expressão e os limites, substituindo o que estava digitado. O cálculo não começa sozinho: confira ou edite os campos e clique em **Calcular** ou pressione **Enter**.
+
 ## 7. Dicionário de entradas matemáticas
 
 Digite as expressões no campo **Expressão** usando as formas abaixo. Os exemplos da última coluna podem ser copiados diretamente para a calculadora. A coluna de notação convencional serve para leitura; use a coluna de sintaxe para digitar.

@@ -6,12 +6,11 @@ import tkinter as tk
 def _campo(pai, titulo, nome_entrada, nome_erro, variavel):
     pai.columnconfigure(0, weight=1)
     tk.Label(pai, text=titulo).grid(row=0, column=0, sticky="w")
-    tk.Entry(pai, name=nome_entrada, textvariable=variavel).grid(
-        row=1, column=0, sticky="ew"
-    )
+    entrada = tk.Entry(pai, name=nome_entrada, textvariable=variavel)
+    entrada.grid(row=1, column=0, sticky="ew")
     erro = tk.Label(pai, name=nome_erro, text="", fg="red")
     erro.grid(row=2, column=0, sticky="w")
-    return erro
+    return entrada, erro
 
 
 class Formulario:
@@ -36,7 +35,7 @@ class Formulario:
 
         campo_expressao = tk.Frame(conteudo)
         campo_expressao.grid(row=1, column=0, sticky="ew", pady=(12, 0))
-        self.erro_expressao = _campo(
+        entrada_expressao, self.erro_expressao = _campo(
             campo_expressao,
             "Expressão",
             "entrada_expressao",
@@ -51,7 +50,7 @@ class Formulario:
 
         campo_inferior = tk.Frame(self._campos_limites)
         campo_inferior.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        self.erro_inferior = _campo(
+        entrada_inferior, self.erro_inferior = _campo(
             campo_inferior,
             "Limite inferior",
             "entrada_inferior",
@@ -61,7 +60,7 @@ class Formulario:
 
         campo_superior = tk.Frame(self._campos_limites)
         campo_superior.grid(row=0, column=1, sticky="ew")
-        self.erro_superior = _campo(
+        entrada_superior, self.erro_superior = _campo(
             campo_superior,
             "Limite superior",
             "entrada_superior",
@@ -69,6 +68,7 @@ class Formulario:
             self.superior,
         )
 
+        self.campos_texto = (entrada_expressao, entrada_inferior, entrada_superior)
         self.atualizar_limites()
 
     def definida(self):
@@ -82,6 +82,17 @@ class Formulario:
             self.inferior.get(),
             self.superior.get(),
         )
+
+    def preencher(self, tipo, expressao, inferior="", superior=""):
+        """Substitui tipo, expressão e limites e mostra os limites do tipo.
+
+        Não calcula: quem chama decide o que fazer depois de preencher.
+        """
+        self.tipo.set(tipo)
+        self.expressao.set(expressao)
+        self.inferior.set(inferior)
+        self.superior.set(superior)
+        self.atualizar_limites()
 
     def atualizar_limites(self):
         """Mostra os limites só para a integral definida."""
