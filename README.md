@@ -92,6 +92,12 @@ Esse exemplo corresponde a ∫₀² x² dx = 8/3. A ordem dos limites é mantida
 
 Para experimentar uma singularidade integrável, informe **Expressão** `1/raiz(x)`, **Limite inferior** `0` e **Limite superior** `1`. O resultado será `2`.
 
+### Pré-visualização da expressão
+
+Enquanto você digita no campo **Expressão**, a calculadora mostra logo abaixo dele a expressão em notação matemática. Por exemplo, `1/raiz(x)` aparece como a fração 1 sobre √x. A prévia é atualizada quando você para de digitar por um instante, e também quando um exemplo do menu **Exemplos** preenche o campo.
+
+Se a expressão estiver vazia, incompleta (como `sen(x`) ou inválida, a prévia fica em branco, sem mensagem de erro. Os erros continuam aparecendo só ao clicar em **Calcular**. A prévia mostra a expressão como foi digitada, sem simplificar: `2x + 3x` aparece como 2x + 3x, e não como 5x.
+
 ### Tecla Enter
 
 Em vez de clicar em **Calcular**, você pode pressionar **Enter** em qualquer campo do formulário (**Expressão**, **Limite inferior** ou **Limite superior**).

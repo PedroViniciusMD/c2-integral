@@ -108,17 +108,30 @@ class RaizFalsa(WidgetFalso):
     def __init__(self, *argumentos, **opcoes):
         super().__init__(*argumentos, **opcoes)
         self.agendados = []
+        self.previas = []
         self.protocolos = {}
 
-    def after(self, _atraso, funcao):
+    def after(self, atraso, funcao):
+        from src.ui.previa import ATRASO_PREVIA_MS
+
+        # A prévia fica numa lista própria para não se misturar com a
+        # consulta da fila de respostas, que os testes acompanham em agendados.
         identificador = object()
-        self.agendados.append((identificador, funcao))
+        lista = self.previas if atraso == ATRASO_PREVIA_MS else self.agendados
+        lista.append((identificador, funcao))
         return identificador
 
     def after_cancel(self, identificador):
         self.agendados = [
             agendado for agendado in self.agendados if agendado[0] is not identificador
         ]
+        self.previas = [
+            agendado for agendado in self.previas if agendado[0] is not identificador
+        ]
+
+    def executar_previa(self):
+        _identificador, funcao = self.previas.pop(0)
+        funcao()
 
     def executar_agendado(self):
         if self.agendados:
@@ -1534,6 +1547,105 @@ def test_exemplo_indefinido_esconde_limites_e_mostra_faixa(janela_sem_tela):
     assert visivel(encontrar_nome(janela_sem_tela, "faixa_esquerda"))
     assert janela_sem_tela.despachante.tarefas == []
     assert janela_sem_tela.despachante.respostas.empty()
+
+
+# --- Prévia da expressão ---
+
+
+@pytest.fixture
+def previas_desenhadas(monkeypatch):
+    from src.ui import painel_resultado
+
+    desenhadas = []
+
+    def renderizar(area, formula, linha=1):
+        widget = WidgetFalso(area)
+        widget.visivel = True
+        widget.formula = formula
+        widget.linha = linha
+        desenhadas.append(widget)
+        return widget
+
+    monkeypatch.setattr(painel_resultado, "renderizar_formula", renderizar)
+    return desenhadas
+
+
+def previa_atual(raiz):
+    area = encontrar_nome(raiz, "previa_expressao")
+    return [
+        filho.formula
+        for filho in area.filhos
+        if hasattr(filho, "formula") and not getattr(filho, "destruido", False)
+    ]
+
+
+def test_previa_espera_o_fim_da_digitacao(janela_sem_tela, previas_desenhadas):
+    entrada = entrada_do_campo(janela_sem_tela, "Expressão")
+    for texto in ("x", "x^", "x^2"):
+        entrada.insert(0, texto)
+
+    assert len(janela_sem_tela.previas) == 1
+    assert previas_desenhadas == []
+
+    janela_sem_tela.executar_previa()
+
+    assert previa_atual(janela_sem_tela) == ["$x^{2}$"]
+    assert [widget.linha for widget in previas_desenhadas] == [0]
+    assert janela_sem_tela.previas == []
+
+
+def test_previa_invalida_fica_vazia_sem_mensagem_de_erro(
+    janela_sem_tela, previas_desenhadas
+):
+    entrada = entrada_do_campo(janela_sem_tela, "Expressão")
+    entrada.insert(0, "x^2")
+    janela_sem_tela.executar_previa()
+    assert previa_atual(janela_sem_tela) == ["$x^{2}$"]
+
+    for texto in ("sen(x", "x^^2", ""):
+        entrada.insert(0, texto)
+        janela_sem_tela.executar_previa()
+
+        assert previa_atual(janela_sem_tela) == []
+        assert erro_do_campo(janela_sem_tela, "Expressão").opcoes["text"] == ""
+        assert erro_do_campo(janela_sem_tela, "Mensagens").opcoes["text"] == ""
+    assert previas_desenhadas[0].destruido
+
+
+def test_previa_nao_altera_o_resultado_do_calculo(janela_sem_tela, previas_desenhadas):
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    janela_sem_tela.executar_previa()
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert texto_visivel(janela_sem_tela, "x**3/3 + C")
+    assert previa_atual(janela_sem_tela) == ["$x^{2}$"]
+    assert janela_sem_tela.previas == []
+
+
+def test_exemplo_do_menu_atualiza_a_previa(janela_sem_tela, previas_desenhadas):
+    escolher_exemplo(janela_sem_tela, "Definida: sen(x) de 0 a pi")
+
+    assert len(janela_sem_tela.previas) == 1
+    janela_sem_tela.executar_previa()
+
+    assert previa_atual(janela_sem_tela) == [r"$\sin{\left(x \right)}$"]
+    assert janela_sem_tela.despachante.tarefas == []
+
+
+def test_fechar_cancela_previa_pendente_e_descarta_figura(
+    janela_sem_tela, previas_desenhadas
+):
+    entrada = entrada_do_campo(janela_sem_tela, "Expressão")
+    entrada.insert(0, "x^2")
+    janela_sem_tela.executar_previa()
+    entrada.insert(0, "x^3")
+    assert len(janela_sem_tela.previas) == 1
+
+    janela_sem_tela.protocolos["WM_DELETE_WINDOW"]()
+
+    assert janela_sem_tela.previas == []
+    assert previas_desenhadas[0].destruido
+    assert janela_sem_tela.destruido
 
 
 # --- Cálculo em processo separado: cancelar, tempo esgotado e novo cálculo ---

@@ -42,6 +42,10 @@ class Formulario:
             "erro_expressao",
             self.expressao,
         )
+        # Prévia em notação matemática, logo abaixo do campo Expressão.
+        self.area_previa = tk.Frame(campo_expressao, name="previa_expressao")
+        self.area_previa.grid(row=3, column=0, sticky="ew")
+        self.area_previa.columnconfigure(0, weight=1)
 
         self._campos_limites = tk.Frame(conteudo)
         self._campos_limites.grid(row=2, column=0, sticky="ew", pady=(12, 0))
