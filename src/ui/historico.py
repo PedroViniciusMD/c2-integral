@@ -20,13 +20,17 @@ class ItemHistorico:
 
     @property
     def rotulo(self):
-        """Texto curto mostrado na lista do histórico."""
+        """Texto curto mostrado na lista do histórico.
+
+        Um resultado só numérico já começa com ``≈`` e dispensa o ``=``.
+        """
+        igual = "" if self.resultado.startswith("≈") else "= "
         if self.tipo == "definida":
             return (
                 f"∫ {self.expressao} dx, de {self.inferior} a {self.superior}"
-                f" = {self.resultado}"
+                f" {igual}{self.resultado}"
             )
-        return f"∫ {self.expressao} dx = {self.resultado}"
+        return f"∫ {self.expressao} dx {igual}{self.resultado}"
 
     def mesmo_calculo(self, outro):
         """Mesmo tipo, expressão e limites; o resultado não entra na comparação."""

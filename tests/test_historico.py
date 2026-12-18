@@ -82,3 +82,11 @@ def test_rotulo_mostra_expressao_limites_e_resultado():
 
     assert indefinida.rotulo == "∫ x^2 dx = x**3/3 + C"
     assert definida.rotulo == "∫ sen(x) dx, de 0 a pi = 2"
+
+
+def test_rotulo_mostra_valor_aproximado():
+    exata = ItemHistorico("definida", "x^2", "0", "2", "8/3 ≈ 2,6667")
+    numerica = ItemHistorico("definida", "e^(x^x)", "0", "1", "≈ 2,1975")
+
+    assert exata.rotulo == "∫ x^2 dx, de 0 a 2 = 8/3 ≈ 2,6667"
+    assert numerica.rotulo == "∫ e^(x^x) dx, de 0 a 1 ≈ 2,1975"

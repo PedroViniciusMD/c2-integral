@@ -38,7 +38,7 @@ def test_importar_modulo_nao_abre_janela_nem_executa_exemplos(modulo, tmp_path):
     ("modo", "texto_copia", "formula"),
     [
         ("indefinida", "x**3/3 + C", r"$\frac{x^{3}}{3} + C$"),
-        ("definida", "8/3", r"$\frac{8}{3}$"),
+        ("definida", "8/3 ≈ 2,6667", r"$\frac{8}{3} \approx 2{,}6667$"),
     ],
 )
 def test_resultado_tem_mathtext_e_copia_independentes(modo, texto_copia, formula):
@@ -597,7 +597,13 @@ def test_calcular_indefinida_mostra_resultado_e_permite_copiar(
 @pytest.mark.parametrize(
     ("expressao", "inferior", "superior", "formula", "copia"),
     [
-        ("x^2", "0", "2", r"$\frac{8}{3}$", "8/3"),
+        (
+            "x^2",
+            "0",
+            "2",
+            r"$\frac{8}{3} \approx 2{,}6667$",
+            "8/3 ≈ 2,6667",
+        ),
         ("1/raiz(x)", "0", "1", "$2$", "2"),
     ],
 )
@@ -622,6 +628,58 @@ def test_calcular_definida_exibe_resultado_exato_e_copia(
 
     assert formulas == [formula]
     assert janela_sem_tela.clipboard_get() == copia
+
+
+def test_definida_sem_solucao_simbolica_mostra_valor_numerico(
+    janela_sem_tela, monkeypatch
+):
+    from src.ui import painel_resultado
+
+    formulas = []
+    monkeypatch.setattr(
+        painel_resultado,
+        "renderizar_formula",
+        lambda _area, valor: formulas.append(valor) or WidgetFalso(),
+    )
+
+    calcular(janela_sem_tela, "definida", "e^(x^x)", "0", "1")
+    botao(janela_sem_tela, "Copiar").invoke()
+
+    aviso = encontrar_nome(janela_sem_tela, "aviso_resultado")
+    assert aviso.opcoes["text"] == "Sem solução simbólica. Valor numérico aproximado:"
+    assert visivel(aviso)
+    assert texto_visivel(janela_sem_tela, "≈ 2,1975")
+    assert formulas == [r"$\approx 2{,}1975$"]
+    assert janela_sem_tela.clipboard_get() == "≈ 2,1975"
+    assert erro_do_campo(janela_sem_tela, "Mensagens").opcoes["text"] == ""
+    assert lista_historico(janela_sem_tela).linhas == [
+        "∫ e^(x^x) dx, de 0 a 1 ≈ 2,1975"
+    ]
+
+
+def test_aviso_numerico_some_no_proximo_resultado_exato(
+    janela_sem_tela, renderizacao_falha
+):
+    calcular(janela_sem_tela, "definida", "e^(x^x)", "0", "1")
+    aviso = encontrar_nome(janela_sem_tela, "aviso_resultado")
+    assert visivel(aviso)
+
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert not visivel(aviso)
+    assert aviso.opcoes["text"] == ""
+    assert texto_visivel(janela_sem_tela, "1/3 ≈ 0,33333")
+
+
+def test_definida_divergente_sem_solucao_simbolica_mostra_erro(janela_sem_tela):
+    calcular(janela_sem_tela, "definida", "x^x/sen(x)", "0", "1")
+
+    mensagem = erro_do_campo(janela_sem_tela, "Mensagens").opcoes["text"]
+    assert "divergente" in mensagem
+    assert not visivel(encontrar_nome(janela_sem_tela, "aviso_resultado"))
+    assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
+    assert lista_historico(janela_sem_tela).linhas == []
 
 
 def test_falha_de_renderizacao_preserva_resultado_textual_e_copia(
@@ -725,11 +783,11 @@ def test_editar_limite_limpa_resultado_definido(janela_sem_tela, renderizacao_fa
     entrada_do_campo(janela_sem_tela, "Limite inferior").insert(0, "0")
     entrada_do_campo(janela_sem_tela, "Limite superior").insert(0, "2")
     botao(janela_sem_tela, "Calcular").invoke()
-    assert texto_visivel(janela_sem_tela, "8/3")
+    assert texto_visivel(janela_sem_tela, "8/3 ≈ 2,6667")
 
     entrada_do_campo(janela_sem_tela, "Limite superior").insert(0, "3")
 
-    assert not texto_visivel(janela_sem_tela, "8/3")
+    assert not texto_visivel(janela_sem_tela, "8/3 ≈ 2,6667")
     assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "disabled"
 
 
@@ -835,7 +893,7 @@ def test_grafico_definido_usa_limites_e_oculta_faixa_editavel(
     botao(janela_sem_tela, "Calcular").invoke()
 
     assert figuras[-1].axes[0].get_xlim() == (-0.2, 2.2)
-    assert texto_visivel(janela_sem_tela, "-8/3")
+    assert texto_visivel(janela_sem_tela, "-8/3 ≈ -2,6667")
 
 
 def test_falha_grafica_preserva_resultado_mathtext_e_copia(
@@ -1534,7 +1592,7 @@ def test_enter_em_qualquer_campo_calcula(
 
     apertar_enter(entrada_do_campo(janela_sem_tela, campo), tecla)
 
-    assert texto_visivel(janela_sem_tela, "8/3")
+    assert texto_visivel(janela_sem_tela, "8/3 ≈ 2,6667")
     assert botao(janela_sem_tela, "Copiar").opcoes["state"] == "normal"
 
 
@@ -2014,6 +2072,25 @@ def test_entrada_e_resultado_do_calculo_passam_por_pickle(
     )
 
 
+def test_valor_numerico_e_calculado_no_processo_de_calculo():
+    from src.ui.despachante import Despachante
+    from src.ui.tarefas import calcular_tarefa
+
+    argumentos = ("definida", "x^x", "0", "1")
+    despachante = Despachante(tempo_limite=TEMPO_LIMITE_FOLGADO)
+    try:
+        despachante.enviar("calculo", calcular_tarefa, argumentos, em_processo=True)
+        _tipo, _id, resposta, erro = despachante.respostas.get(timeout=30)
+    finally:
+        despachante.fechar()
+
+    assert erro is None
+    resultado, texto, formula = resposta
+    assert resultado.numerico
+    assert texto == "≈ 0,78343"
+    assert formula == r"$\approx 0{,}78343$"
+
+
 def test_erro_do_processo_mantem_mensagem_e_campo():
     from src.ui.despachante import Despachante
     from src.ui.tarefas import calcular_tarefa
@@ -2061,7 +2138,7 @@ def test_calculo_bem_sucedido_entra_no_historico(janela_sem_tela, renderizacao_f
     calcular(janela_sem_tela, "definida", "x^2", "0", "2")
 
     assert lista_historico(janela_sem_tela).linhas == [
-        "∫ x^2 dx, de 0 a 2 = 8/3",
+        "∫ x^2 dx, de 0 a 2 = 8/3 ≈ 2,6667",
         "∫ x^2 dx = x**3/3 + C",
     ]
 
