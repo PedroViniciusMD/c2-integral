@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Na integral indefinida, o gráfico mostra também a primitiva F(x) (com C = 0) junto com f(x), em outra cor e com legenda. Quando F não pode ser desenhada, o gráfico mostra só f(x).
+
 ## [0.2.0] - 2026-12-18
 
 ### Adicionado
