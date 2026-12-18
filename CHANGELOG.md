@@ -6,6 +6,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- A tecla Enter em qualquer campo do formulário calcula a integral, como o botão Calcular.
+- Menu Exemplos com integrais prontas que preenchem o tipo, a expressão e os limites, sem calcular sozinho.
+
 ## [0.1.1] - 2026-12-17
 
 ### Adicionado
