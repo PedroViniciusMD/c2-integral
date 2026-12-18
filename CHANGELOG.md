@@ -10,6 +10,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - A tecla Enter em qualquer campo do formulário calcula a integral, como o botão Calcular.
 - Menu Exemplos com integrais prontas que preenchem o tipo, a expressão e os limites, sem calcular sozinho.
+- Botão **Cancelar**, que interrompe o cálculo em andamento, e limite de 10 segundos por cálculo, com as mensagens "Cálculo cancelado." e "Tempo esgotado".
 
 ## [0.1.1] - 2026-12-17
 

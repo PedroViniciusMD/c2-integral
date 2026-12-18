@@ -40,6 +40,7 @@ def criar_janela(raiz):
     formulario.radio_indefinida.config(command=controlador.alternar_tipo)
     formulario.radio_definida.config(command=controlador.alternar_tipo)
     acoes.botao_calcular.config(command=controlador.calcular)
+    acoes.botao_cancelar.config(command=controlador.cancelar)
     acoes.botao_copiar.config(command=controlador.copiar)
     grafico.botao_atualizar.config(command=controlador.atualizar_grafico)
     for campo in formulario.campos_texto:
