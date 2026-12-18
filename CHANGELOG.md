@@ -13,6 +13,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Botão **Cancelar**, que interrompe o cálculo em andamento, e limite de 10 segundos por cálculo, com as mensagens "Cálculo cancelado." e "Tempo esgotado".
 - Pré-visualização da expressão em notação matemática logo abaixo do campo Expressão, atualizada durante a digitação e ao escolher um exemplo.
 - Histórico com os últimos 20 cálculos bem-sucedidos da sessão: clicar num item preenche o formulário sem calcular, e o botão **Limpar histórico** esvazia a lista.
+- Menu **Ajuda** com a janela **Como escrever expressões**, que resume a sintaxe, as funções e constantes aceitas e os atalhos, e a janela **Sobre**, com a versão, a licença e o link do repositório. As duas fecham com Esc.
 
 ## [0.1.1] - 2026-12-17
 
