@@ -3,8 +3,11 @@
 import tkinter as tk
 
 
-def renderizar_formula(area, formula):
-    """Desenha a fórmula MathText em um quadro novo dentro de ``area``."""
+def renderizar_formula(area, formula, linha=1):
+    """Desenha a fórmula MathText em um quadro novo dentro de ``area``.
+
+    O quadro ocupa a linha ``linha`` da grade de ``area``.
+    """
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     from matplotlib.figure import Figure
 
@@ -18,7 +21,7 @@ def renderizar_formula(area, formula):
         canvas.draw()
         widget.grid(row=0, column=0, sticky="ew")
         recipiente.columnconfigure(0, weight=1)
-        recipiente.grid(row=1, column=0, sticky="ew")
+        recipiente.grid(row=linha, column=0, sticky="ew")
         recipiente._figura_resultado = figura
         return recipiente
     except Exception:
