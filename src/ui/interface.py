@@ -3,6 +3,10 @@ from dataclasses import dataclass
 import sympy as sp
 
 from src.core.integral import (
+    IntegralNaoResolvida,
+    calcular_integral_definida_numerica,
+)
+from src.core.integral import (
     calcular_integral_definida as integrar_definida,
 )
 from src.core.integral import (
@@ -19,16 +23,23 @@ from src.core.validation import (
 
 @dataclass(frozen=True)
 class ResultadoIntegral:
-    """Reúne o resultado e os operandos SymPy validados."""
+    """Reúne o resultado e os operandos SymPy validados.
+
+    ``numerico`` indica que não houve solução simbólica e que ``resultado`` é
+    uma aproximação obtida por integração numérica.
+    """
 
     expressao: sp.Basic
     resultado: sp.Basic
     limite_inferior: sp.Basic | None = None
     limite_superior: sp.Basic | None = None
+    numerico: bool = False
 
     def __post_init__(self):
         if (self.limite_inferior is None) != (self.limite_superior is None):
             raise ValueError("Os limites devem ser informados em conjunto.")
+        if self.numerico and self.limite_inferior is None:
+            raise ValueError("Só a integral definida tem valor numérico.")
 
 
 def _executar_com_campo(operacao, valor, campo):
@@ -57,8 +68,17 @@ def processar_integral_definida(
     validar_ponto_comum(expressao, limite_inferior, limite_superior)
     validar_dominio_real(expressao, limite_inferior, limite_superior)
 
-    resultado = integrar_definida(expressao, limite_inferior, limite_superior)
-    return ResultadoIntegral(expressao, resultado, limite_inferior, limite_superior)
+    try:
+        resultado = integrar_definida(expressao, limite_inferior, limite_superior)
+        numerico = False
+    except IntegralNaoResolvida:
+        resultado = calcular_integral_definida_numerica(
+            expressao, limite_inferior, limite_superior
+        )
+        numerico = True
+    return ResultadoIntegral(
+        expressao, resultado, limite_inferior, limite_superior, numerico
+    )
 
 
 def calcular_integral_definida(
