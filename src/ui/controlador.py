@@ -7,7 +7,11 @@ despachante e as respostas voltam pela fila, consumidas em
 
 from queue import Empty
 
-from src.ui.tarefas import calcular_tarefa, preparar_grafico_tarefa
+from src.ui.tarefas import (
+    aviso_resultado,
+    calcular_tarefa,
+    preparar_grafico_tarefa,
+)
 
 MENSAGEM_CANCELADO = "Cálculo cancelado."
 
@@ -109,7 +113,9 @@ class Controlador:
                 rotulo.config(text=texto)
             return
         self._resultado_atual, self._texto_copia, formula = resposta
-        self._resultado.mostrar(self._texto_copia, formula)
+        self._resultado.mostrar(
+            self._texto_copia, formula, aviso_resultado(self._resultado_atual)
+        )
         self._acoes.permitir_copia(True)
         if self._historico is not None:
             # Editar tipo, expressão ou limites invalida o cálculo pendente,
