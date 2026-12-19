@@ -15,6 +15,7 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 - Exibe o resultado em texto, permite copiá-lo e, quando possível, mostra a fórmula formatada. Na integral definida, mostra também o valor aproximado, como `8/3 ≈ 2,6667`.
 - Quando não há solução simbólica para uma integral definida, calcula um valor numérico aproximado.
 - Desenha a função original e, nas integrais definidas, destaca a região entre os limites.
+- Mostra o passo a passo da resolução, com a técnica usada em cada passo (substituição, integração por partes, frações parciais e outras).
 - Informa erros de entrada, de domínio, de integrais divergentes e de integrais indefinidas não resolvidas simbolicamente.
 
 ## 2. Download
@@ -103,6 +104,23 @@ Quando o resultado exato não é um número inteiro, a calculadora acrescenta o 
 
 Se o SymPy não encontra a integral definida, a calculadora faz a integração numérica e mostra **Sem solução simbólica. Valor numérico aproximado:** acima do resultado. Por exemplo, `x^x` de `0` a `1` dá `≈ 0,78343`, e `e^(x^x)` de `0` a `1` dá `≈ 2,1975`. Esse cálculo também respeita o botão **Cancelar** e o limite de 10 segundos. Se a integração numérica não convergir, como em `x^x/sen(x)` de `0` a `1`, que é divergente, aparece uma mensagem de erro em vez de um número.
 
+### Passo a passo
+
+Depois de um cálculo bem-sucedido, o botão **Ver passo a passo**, ao lado de **Copiar**, abre uma janela com a resolução. Cada passo diz a técnica usada e mostra a expressão em notação matemática; os cálculos auxiliares (como a integral de cada termo de uma soma) aparecem recuados abaixo do passo que os criou. Por exemplo, para a integral indefinida de `x*e^x`, a janela mostra:
+
+1. **Integração por partes com u = x e dv = exp(x) dx**: u = x, dv = eˣ dx
+2. **Calculando v = ∫ dv**: v = ∫ eˣ dx = eˣ
+   - **Integral da exponencial**: ∫ eˣ dx = eˣ
+3. **Aplicando ∫ u dv = u·v − ∫ v du**: ∫ x·eˣ dx = x·eˣ − ∫ eˣ dx
+   - **Integral da exponencial**: ∫ eˣ dx = eˣ
+4. **Resultado, somando a constante de integração C**: ∫ x·eˣ dx = x·eˣ − eˣ + C
+
+Outras técnicas que aparecem: linearidade (`3x^2 + 2x`), substituição u = ... com du (`x*cos(x^2)`), frações parciais (`1/(x^2 - 1)`) e identidade trigonométrica (`sen(x)^2`). Na integral definida, os passos mostram a primitiva F(x) e terminam com o Teorema Fundamental do Cálculo, F(b) − F(a): para `x^2` de `0` a `2`, o último passo é ∫₀² x² dx = F(b) − F(a) = 8/3 − 0 = 8/3.
+
+O passo a passo vem do SymPy, que pode chegar à primitiva por um caminho diferente do cálculo principal; por isso a expressão final dos passos pode ter outra forma, equivalente, como `x*exp(x) - exp(x)` em vez de `(x - 1)*exp(x)`. Quando o SymPy não conhece uma técnica para a integral, ou quando o resultado é só numérico, a janela mostra **Passo a passo indisponível para esta integral**.
+
+O passo a passo é calculado logo depois do resultado, enquanto a calculadora ainda mostra **Calculando...**. Ele também respeita o botão **Cancelar** (aparece **Passo a passo cancelado.**) e o limite de 10 segundos. Se for cancelado, demorar demais ou falhar, o resultado continua na tela e só o botão **Ver passo a passo** fica indisponível. A janela fecha com **Esc**, com o botão **Fechar** ou pelo X.
+
 ### Pré-visualização da expressão
 
 Enquanto você digita no campo **Expressão**, a calculadora mostra logo abaixo dele a expressão em notação matemática. Por exemplo, `1/raiz(x)` aparece como a fração 1 sobre √x. A prévia é atualizada quando você para de digitar por um instante, e também quando um exemplo do menu **Exemplos** preenche o campo.
@@ -131,7 +149,7 @@ A lista **Histórico**, à direita, guarda os últimos 20 cálculos feitos com s
 
 O menu **Ajuda** tem dois itens:
 
-- **Como escrever expressões** abre uma janela com o resumo da sintaxe: a variável `x`, as operações (inclusive `^` e a multiplicação implícita, como `2x`), as funções e constantes aceitas e os atalhos e recursos da calculadora (Enter, Cancelar e o limite de tempo, Exemplos, pré-visualização e histórico). É a mesma informação do [dicionário de entradas](#7-dicionário-de-entradas-matemáticas) abaixo.
+- **Como escrever expressões** abre uma janela com o resumo da sintaxe: a variável `x`, as operações (inclusive `^` e a multiplicação implícita, como `2x`), as funções e constantes aceitas e os atalhos e recursos da calculadora (Enter, Cancelar e o limite de tempo, Exemplos, pré-visualização, passo a passo e histórico). É a mesma informação do [dicionário de entradas](#7-dicionário-de-entradas-matemáticas) abaixo.
 - **Sobre** mostra o nome do aplicativo, a versão instalada, a licença e o link do repositório no GitHub, que abre no navegador ao ser clicado.
 
 As duas janelas fecham com **Esc**, com o botão **Fechar** ou pelo X da janela. Enquanto uma delas estiver aberta, a janela principal não recebe cliques nem teclas, mas um cálculo em andamento continua e o resultado aparece normalmente.
