@@ -171,3 +171,8 @@ def test_fechar_cancela_agendamento_e_descarta_desenho(previa):
 
     assert previa.raiz.agendados == []
     assert previa.desenhos[0].destruido
+
+
+@pytest.mark.parametrize("texto", ["oo", "inf", "∞", "x + ∞", "e^(-x)*inf"])
+def test_infinito_na_expressao_nao_tem_previa(texto):
+    assert formula_previa(texto) is None

@@ -53,7 +53,7 @@ def test_calcular_integral_definida_regular(expressao, inferior, superior, esper
         ("x", "x", "1", "variáveis"),
         ("x", "0", "y", "variáveis"),
         ("x", "0", "raiz(-1)", "real"),
-        ("x", "0", "1/0", "finito"),
+        ("x", "0", "1/0", "real ou ±∞"),
     ],
 )
 def test_rejeitar_entrada_invalida(expressao, inferior, superior, mensagem):
@@ -95,13 +95,13 @@ def test_singularidades_convergentes_em_outros_intervalos(
     ],
 )
 def test_rejeitar_singularidade_divergente(expressao, inferior, superior):
-    with pytest.raises(ValueError, match="(?i)singular|divergente"):
+    with pytest.raises(ValueError, match="(?i)singular|diverge"):
         calcular_integral_definida(expressao, inferior, superior)
 
 
 def test_rejeitar_cancelamento_entre_trechos_divergentes():
     # Cada lado de x=1 diverge, apesar de o valor principal ser zero.
-    with pytest.raises(ValueError, match="(?i)divergente"):
+    with pytest.raises(ValueError, match="A integral diverge."):
         calcular_integral_definida("1/(x-1)", "0", "2")
 
 
@@ -318,3 +318,145 @@ def test_integracao_numerica_rejeita_valor_nao_finito(monkeypatch, valor):
 def test_entrada_divergente_sem_solucao_simbolica_continua_rejeitada():
     with pytest.raises(ValueError, match="(?i)divergente"):
         calcular_integral_definida("x^x/sen(x)", "0", "1")
+
+
+# Limites infinitos -------------------------
+@pytest.mark.parametrize(
+    ("expressao", "inferior", "superior", "esperado"),
+    [
+        ("1/x^2", "1", "∞", sp.Integer(1)),
+        ("1/x^2", "1", "oo", sp.Integer(1)),
+        ("e^(-x^2)", "-∞", "∞", sp.sqrt(sp.pi)),
+        ("e^(-x^2)", "-inf", "inf", sp.sqrt(sp.pi)),
+        ("1/(1+x^2)", "-oo", "oo", sp.pi),
+        ("e^x", "-∞", "0", sp.Integer(1)),
+        ("e^(-x)", "0", "∞", sp.Integer(1)),
+        ("sen(x)/x", "0", "∞", sp.pi / 2),
+        ("1/x^2", "-∞", "-1", sp.Integer(1)),
+    ],
+)
+def test_integral_impropria_convergente(expressao, inferior, superior, esperado):
+    resultado = processar_integral_definida(expressao, inferior, superior)
+
+    assert not resultado.numerico
+    assert sp.simplify(resultado.resultado - esperado) == 0
+
+
+@pytest.mark.parametrize(
+    ("expressao", "inferior", "superior", "esperado"),
+    [
+        ("1/x^2", "∞", "1", sp.Integer(-1)),
+        ("e^(-x^2)", "∞", "-∞", -sp.sqrt(sp.pi)),
+        ("e^x", "0", "-inf", sp.Integer(-1)),
+    ],
+)
+def test_integral_impropria_com_limites_invertidos_troca_o_sinal(
+    expressao, inferior, superior, esperado
+):
+    resultado = processar_integral_definida(expressao, inferior, superior)
+
+    assert sp.simplify(resultado.resultado - esperado) == 0
+    assert resultado.limite_inferior > resultado.limite_superior
+
+
+@pytest.mark.parametrize(
+    ("expressao", "inferior", "superior"),
+    [
+        ("1/x", "1", "∞"),
+        ("1/raiz(x)", "1", "oo"),
+        ("x", "0", "∞"),
+        ("e^x", "0", "∞"),
+        ("x", "-∞", "∞"),
+        ("x^3", "-inf", "inf"),
+        ("1/x", "-∞", "∞"),
+        ("sen(x)", "0", "∞"),
+        ("cos(x)", "-∞", "0"),
+        ("1/x", "∞", "1"),
+    ],
+)
+def test_integral_impropria_divergente_tem_mensagem_propria(
+    expressao, inferior, superior
+):
+    with pytest.raises(ValueError) as erro:
+        processar_integral_definida(expressao, inferior, superior)
+
+    assert str(erro.value) == integral.MENSAGEM_DIVERGENTE == "A integral diverge."
+
+
+def test_oscilacao_sem_limite_nao_vira_numero():
+    # O SymPy devolve AccumBounds(0, 2), que é "finito" mas não é um valor.
+    with pytest.raises(ValueError, match="A integral diverge."):
+        integrar(sp.sin(X), sp.Integer(0), sp.oo)
+
+
+def test_de_menos_a_mais_infinito_divide_em_zero():
+    assert integral._pontos_de_divisao(X, -sp.oo, sp.oo) == [-sp.oo, 0, sp.oo]
+    assert integral._pontos_de_divisao(1 / X, -sp.oo, sp.oo) == [-sp.oo, 0, sp.oo]
+    assert integral._pontos_de_divisao(1 / (X - 1), -sp.oo, sp.oo) == [
+        -sp.oo,
+        0,
+        1,
+        sp.oo,
+    ]
+
+
+def test_integral_impropria_sem_solucao_simbolica_usa_quad_com_infinito(monkeypatch):
+    chamadas = []
+    quad_original = integral.mpmath.quad
+
+    def quad_registrado(funcao, pontos, **opcoes):
+        chamadas.append(list(pontos))
+        return quad_original(funcao, pontos, **opcoes)
+
+    monkeypatch.setattr(integral.mpmath, "quad", quad_registrado)
+
+    resultado = processar_integral_definida("x^(-x)", "1", "∞")
+
+    assert resultado.numerico
+    assert abs(resultado.resultado - sp.Float("0.704169960437474")) < 1e-12
+    assert chamadas
+    assert all(pontos[-1] == integral.mpmath.inf for pontos in chamadas)
+
+
+def test_integral_impropria_numerica_com_limites_invertidos():
+    resultado = processar_integral_definida("x^(-x)", "∞", "1")
+
+    assert resultado.numerico
+    assert abs(resultado.resultado + sp.Float("0.704169960437474")) < 1e-12
+
+
+def test_integral_impropria_numerica_dos_dois_lados():
+    resultado = integrar_numerica(sp.exp(-(X**2)), -sp.oo, sp.oo)
+
+    assert abs(resultado - sp.sqrt(sp.pi).evalf(15)) < 1e-12
+
+
+def test_integral_impropria_numerica_divergente_e_rejeitada():
+    with pytest.raises(ValueError, match="(?i)não convergiu"):
+        processar_integral_definida("x^x", "1", "∞")
+
+
+@pytest.mark.parametrize("infinito", ["∞", "-∞"])
+def test_mesmo_infinito_nos_dois_limites_e_rejeitado(infinito):
+    with pytest.raises(ValueError, match="mesmo infinito"):
+        processar_integral_definida("1/x^2", infinito, infinito)
+
+
+@pytest.mark.parametrize(
+    ("inferior", "superior", "campo"),
+    [("1/0", "1", "limite_inferior"), ("0", "oo-oo", "limite_superior")],
+)
+def test_infinito_sem_sinal_ou_indeterminado_e_rejeitado_no_campo(
+    inferior, superior, campo
+):
+    with pytest.raises(ValueError, match="real ou ±∞") as erro:
+        processar_integral_definida("x", inferior, superior)
+
+    assert erro.value.campo_entrada == campo
+
+
+def test_infinito_na_expressao_aponta_o_campo_expressao():
+    with pytest.raises(ValueError, match="só pode ser usado nos limites") as erro:
+        processar_integral_definida("e^(-x)*oo", "0", "∞")
+
+    assert erro.value.campo_entrada == "expressao"

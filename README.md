@@ -11,12 +11,12 @@ Calculadora de integrais em Python com interface gráfica. O projeto recebe uma 
 O projeto tem finalidade acadêmica: facilitar a experimentação com integrais definidas e indefinidas por meio de entradas próximas da escrita matemática habitual.
 
 - Calcula integrais indefinidas e apresenta a constante de integração `+ C` na interface.
-- Calcula integrais definidas entre limites reais e finitos, inclusive quando a ordem dos limites é invertida.
+- Calcula integrais definidas entre limites reais, inclusive quando a ordem dos limites é invertida, e integrais impróprias com limites infinitos (`∞`, `inf` ou `oo`).
 - Exibe o resultado em texto, permite copiá-lo e, quando possível, mostra a fórmula formatada. Na integral definida, mostra também o valor aproximado, como `8/3 ≈ 2,6667`.
 - Quando não há solução simbólica para uma integral definida, calcula um valor numérico aproximado.
 - Desenha a função original e, nas integrais definidas, destaca a região entre os limites.
 - Mostra o passo a passo da resolução, com a técnica usada em cada passo (substituição, integração por partes, frações parciais e outras).
-- Informa erros de entrada, de domínio, de integrais divergentes e de integrais indefinidas não resolvidas simbolicamente.
+- Informa erros de entrada, de domínio, de integrais divergentes (**A integral diverge.**) e de integrais indefinidas não resolvidas simbolicamente.
 
 ## 2. Download
 
@@ -96,6 +96,17 @@ Esse exemplo corresponde a ∫₀² x² dx = 8/3. A ordem dos limites é mantida
 
 Para experimentar uma singularidade integrável, informe **Expressão** `1/raiz(x)`, **Limite inferior** `0` e **Limite superior** `1`. O resultado será `2`.
 
+#### Limites infinitos (integrais impróprias)
+
+Os campos de limite aceitam o infinito escrito como `∞`, `inf` ou `oo`, com sinal de menos opcional para −∞ (`-∞`, `-inf` ou `-oo`). Por exemplo:
+
+- **Expressão** `1/x^2`, **Limite inferior** `1` e **Limite superior** `∞` dá `1`, que corresponde a ∫₁^∞ 1/x² dx = 1.
+- **Expressão** `e^(-x^2)`, **Limite inferior** `-∞` e **Limite superior** `∞` dá `sqrt(pi) ≈ 1,7725`, que corresponde a ∫ de −∞ a ∞ de e^(−x²) dx = √π.
+
+Limites invertidos também valem: de `∞` a `1`, a mesma integral dá `-1`. Se a integral não converge, como `1/x` de `1` a `∞` ou `sen(x)` de `0` a `∞`, aparece a mensagem **A integral diverge.** Sem solução simbólica, a integração numérica também aceita limites infinitos: `x^(-x)` de `1` a `∞` dá `≈ 0,70417`.
+
+O infinito só vale nos limites: na expressão, ele é rejeitado com uma mensagem própria. O gráfico mostra uma faixa finita a partir do limite finito (de −10 a 10 quando os dois limites são infinitos), e o texto **a área continua até +∞ →** (ou **← a área continua até −∞**) lembra que a região sombreada segue além da borda.
+
 #### Valor aproximado
 
 Quando o resultado exato não é um número inteiro, a calculadora acrescenta o valor aproximado depois de `≈`, com **5 algarismos significativos** e vírgula decimal. Por exemplo, `e^(x^2)` de `0` a `1` dá `sqrt(pi)*erfi(1)/2 ≈ 1,4627`, e `x` de `0` a `1/3` dá `1/18 ≈ 0,055556`. Valores menores que 0,0001 ou a partir de 100000, em módulo, aparecem em notação científica: `1,2346e5` no texto e 1,2346 × 10⁵ na fórmula. Resultados inteiros ou já decimais não são repetidos.
@@ -133,7 +144,7 @@ Em vez de clicar em **Calcular**, você pode pressionar **Enter** em qualquer ca
 
 ### Menu Exemplos
 
-O menu **Exemplos** traz integrais prontas, indefinidas e definidas, como `x*ln(x)`, `sen(x)` de `0` a `pi` e `1/raiz(x)` de `0` a `1`. Ao escolher um exemplo, a calculadora seleciona o tipo da integral e preenche a expressão e os limites, substituindo o que estava digitado. O cálculo não começa sozinho: confira ou edite os campos e clique em **Calcular** ou pressione **Enter**.
+O menu **Exemplos** traz integrais prontas, indefinidas, definidas e impróprias, como `x*ln(x)`, `sen(x)` de `0` a `pi`, `1/raiz(x)` de `0` a `1` e `1/x^2` de `1` a `∞`. Ao escolher um exemplo, a calculadora seleciona o tipo da integral e preenche a expressão e os limites, substituindo o que estava digitado. O cálculo não começa sozinho: confira ou edite os campos e clique em **Calcular** ou pressione **Enter**.
 
 ### Cancelar um cálculo demorado
 
@@ -149,7 +160,7 @@ A lista **Histórico**, à direita, guarda os últimos 20 cálculos feitos com s
 
 O menu **Ajuda** tem dois itens:
 
-- **Como escrever expressões** abre uma janela com o resumo da sintaxe: a variável `x`, as operações (inclusive `^` e a multiplicação implícita, como `2x`), as funções e constantes aceitas e os atalhos e recursos da calculadora (Enter, Cancelar e o limite de tempo, Exemplos, pré-visualização, passo a passo e histórico). É a mesma informação do [dicionário de entradas](#7-dicionário-de-entradas-matemáticas) abaixo.
+- **Como escrever expressões** abre uma janela com o resumo da sintaxe: a variável `x`, as operações (inclusive `^` e a multiplicação implícita, como `2x`), as funções e constantes aceitas, o infinito nos limites e os atalhos e recursos da calculadora (Enter, Cancelar e o limite de tempo, Exemplos, pré-visualização, passo a passo e histórico). É a mesma informação do [dicionário de entradas](#7-dicionário-de-entradas-matemáticas) abaixo.
 - **Sobre** mostra o nome do aplicativo, a versão instalada, a licença e o link do repositório no GitHub, que abre no navegador ao ser clicado.
 
 As duas janelas fecham com **Esc**, com o botão **Fechar** ou pelo X da janela. Enquanto uma delas estiver aberta, a janela principal não recebe cliques nem teclas, mas um cálculo em andamento continua e o resultado aparece normalmente.
@@ -174,10 +185,11 @@ Digite as expressões no campo **Expressão** usando as formas abaixo. Os exempl
 | Frações | ½, ¾ | `1/2`, `3/4` | `x^(1/2) + 3/4` |
 | Números decimais | 0,5 | `0.5` (com ponto) | `0.5x + 1.25` |
 | Expressão composta | (x + 1)(2x − 1) | Parênteses e `*`; `2x` também é aceito | `(x+1)*(2x-1)` |
+| Infinito (só nos limites) | ∞, −∞ | `∞`, `inf` ou `oo`; `-∞`, `-inf` ou `-oo` | Limite superior `∞` |
 
 Letras maiúsculas e minúsculas são equivalentes: `SEN(X)` é o mesmo que `sen(x)`. O mesmo resumo pode ser consultado na calculadora, em **Ajuda → Como escrever expressões**.
 
-Os mesmos formatos de números e constantes podem ser usados nos campos de limite, por exemplo `1/2`, `pi` e `raiz(2)`. Os limites precisam representar números reais e finitos, sem a variável `x`.
+Os mesmos formatos de números e constantes podem ser usados nos campos de limite, por exemplo `1/2`, `pi` e `raiz(2)`, além do infinito: `∞`, `inf` ou `oo`, com `-` na frente para −∞. Os limites precisam representar números reais ou ±∞, sem a variável `x`. O infinito não pode aparecer no campo **Expressão**.
 
 ### Limitações conhecidas
 
@@ -185,7 +197,8 @@ Os mesmos formatos de números e constantes podem ser usados nos campos de limit
 - Uma expressão vazia ou malformada gera erro. O cálculo simbólico também pode não encontrar uma antiderivada para certas expressões; na integral indefinida isso gera erro.
 - Na integral definida sem solução simbólica, o resultado é só numérico e aproximado (5 algarismos significativos). A integração numérica pode não convergir em integrandos muito oscilantes, como `x^x*sen(1/x)` de `0` a `1`, e então mostra erro em vez de um número.
 - Integrais definidas em trechos comprovadamente fora do domínio real são rejeitadas. Singularidades integráveis podem ser calculadas; integrais divergentes são rejeitadas.
-- Os limites de uma integral definida devem ser números reais e finitos. Para a faixa de visualização da integral indefinida, também é necessário que o extremo esquerdo seja menor que o direito.
+- A faixa de visualização da integral indefinida aceita só números reais finitos, e o extremo esquerdo deve ser menor que o direito.
+- Com limite infinito, o gráfico mostra só uma faixa finita; a área além da borda não é desenhada. Se o intervalo infinito tiver infinitas singularidades, como `tg(x)` de `0` a `∞`, a calculadora não consegue verificar a convergência e mostra erro.
 - Cálculos que passam de 10 segundos são interrompidos com a mensagem de tempo esgotado, mesmo que o SymPy conseguisse terminá-los com mais tempo.
 
 

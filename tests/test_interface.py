@@ -100,14 +100,14 @@ def test_resultado_estruturado_exige_o_par_completo_de_limites():
             "1/0",
             "2",
             "limite_inferior",
-            "O limite deve ser um número finito.",
+            "O limite deve ser um número real ou ±∞ (oo, inf ou ∞).",
         ),
         (
             "x",
             "0",
             "1/0",
             "limite_superior",
-            "O limite deve ser um número finito.",
+            "O limite deve ser um número real ou ±∞ (oo, inf ou ∞).",
         ),
     ],
 )
