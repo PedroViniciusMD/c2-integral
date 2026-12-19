@@ -2,6 +2,7 @@ import pytest
 import sympy as sp
 from matplotlib.mathtext import MathTextParser
 
+from src.core.passos import MENSAGEM_INDISPONIVEL, Passo
 from src.ui.interface import (
     ResultadoIntegral,
     processar_integral_definida,
@@ -13,6 +14,7 @@ from src.ui.tarefas import (
     formatar_aproximado,
     mathtext_aproximado,
     mathtext_resultado,
+    passos_tarefa,
     preparar_grafico_tarefa,
     texto_para_copia,
     valor_aproximado,
@@ -136,6 +138,26 @@ def test_tarefa_do_grafico_definido_prepara_so_f():
 
     assert len(dados.trechos) == 1
     assert dados.trechos_primitiva == ()
+
+
+def test_passos_da_indefinida_terminam_com_mais_c():
+    passos = passos_tarefa(processar_integral_indefinida("x*e^x"))
+
+    assert passos[0].descricao.startswith("Integração por partes")
+    assert passos[-1].texto.endswith("+ C")
+
+
+def test_passos_da_definida_terminam_no_resultado_calculado():
+    passos = passos_tarefa(processar_integral_definida("x^2", "0", "2"))
+
+    assert passos[-1].descricao.startswith("Teorema Fundamental do Cálculo")
+    assert passos[-1].texto.endswith("= (8/3) - (0) = 8/3")
+
+
+def test_resultado_numerico_nao_tem_passos():
+    item = definida(sp.Float("2.19"), numerico=True)
+
+    assert passos_tarefa(item) == [Passo(MENSAGEM_INDISPONIVEL)]
 
 
 @pytest.mark.parametrize(

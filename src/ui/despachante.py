@@ -107,7 +107,7 @@ class Despachante:
         self.tempo_limite = tempo_limite
         self._contexto = multiprocessing.get_context("spawn")
         self._condicao = Condition()
-        self._versoes = {"calculo": 0, "grafico": 0}
+        self._versoes = {"calculo": 0, "grafico": 0, "passos": 0}
         self._tarefas = deque()
         self._ativos = 0
         self._encerrado = False

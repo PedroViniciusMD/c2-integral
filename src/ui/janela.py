@@ -39,8 +39,16 @@ def criar_janela(raiz):
     historico = PainelHistorico(conteudo)
     menus = BarraMenus(raiz)
     previa = PreviaExpressao(raiz, formulario.area_previa, formulario.expressao)
+    dialogos = Dialogos(raiz)
     controlador = Controlador(
-        raiz, formulario, acoes, resultado, grafico, Despachante(), historico
+        raiz,
+        formulario,
+        acoes,
+        resultado,
+        grafico,
+        Despachante(),
+        historico,
+        abrir_passos=dialogos.abrir_passos,
     )
 
     formulario.radio_indefinida.config(command=controlador.alternar_tipo)
@@ -48,6 +56,7 @@ def criar_janela(raiz):
     acoes.botao_calcular.config(command=controlador.calcular)
     acoes.botao_cancelar.config(command=controlador.cancelar)
     acoes.botao_copiar.config(command=controlador.copiar)
+    acoes.botao_passos.config(command=controlador.ver_passos)
     grafico.botao_atualizar.config(command=controlador.atualizar_grafico)
     historico.ao_escolher(partial(_carregar_exemplo, formulario, controlador))
     for campo in formulario.campos_texto:
@@ -72,7 +81,6 @@ def criar_janela(raiz):
             command=partial(_carregar_exemplo, formulario, controlador, exemplo),
         )
 
-    dialogos = Dialogos(raiz)
     menu_ajuda = menus.adicionar_menu("Ajuda")
     menu_ajuda.add_command(label=TITULO_AJUDA, command=dialogos.abrir_ajuda)
     menu_ajuda.add_command(label=TITULO_SOBRE, command=dialogos.abrir_sobre)

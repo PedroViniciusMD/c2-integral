@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import sympy as sp
 
+from src.core.passos import MENSAGEM_INDISPONIVEL, Passo, gerar_passos
 from src.ui.grafico import preparar_dados_grafico, validar_faixa
 from src.ui.interface import (
     processar_integral_definida,
@@ -32,6 +33,22 @@ def calcular_tarefa(tipo, expressao, inferior, superior):
     except Exception:  # noqa: BLE001 - sem fórmula, fica só o texto
         formula = None
     return resultado, texto, formula
+
+
+def passos_tarefa(resultado):
+    """Passo a passo de um resultado já calculado.
+
+    Roda no processo de cálculo, como tarefa própria, depois que o resultado
+    já está na tela. Sem solução simbólica não há passos a mostrar.
+    """
+    if resultado.numerico:
+        return [Passo(MENSAGEM_INDISPONIVEL)]
+    return gerar_passos(
+        resultado.expressao,
+        resultado.limite_inferior,
+        resultado.limite_superior,
+        resultado.resultado if resultado.limite_inferior is not None else None,
+    )
 
 
 def preparar_grafico_tarefa(resultado, tipo, esquerda, direita):

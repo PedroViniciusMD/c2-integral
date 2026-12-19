@@ -12,6 +12,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Integral definida sem solução simbólica passa a ser calculada por integração numérica, com o aviso "Sem solução simbólica. Valor numérico aproximado:". Se a integração não convergir, aparece uma mensagem de erro em vez de um número.
 - Na integral indefinida, o gráfico mostra também a primitiva F(x) (com C = 0) junto com f(x), em outra cor e com legenda. Quando F não pode ser desenhada, o gráfico mostra só f(x).
 - Integrais impróprias: os limites aceitam infinito como `∞`, `inf` ou `oo`, com sinal de menos opcional, como em ∫₁^∞ 1/x² dx = 1. Integrais divergentes mostram "A integral diverge.", a integração numérica também aceita limites infinitos e o gráfico mostra uma faixa finita com o aviso de que a área continua. O menu Exemplos e a janela Ajuda incluem o infinito.
+- Botão **Ver passo a passo**, que abre uma janela com as técnicas usadas na resolução (linearidade, regra da potência, substituição, integração por partes, frações parciais, identidades trigonométricas etc.) e a expressão de cada passo. Na integral definida, os passos terminam com F(b) − F(a). O passo a passo é calculado depois do resultado, respeita o **Cancelar** e o limite de 10 segundos, e, se falhar ou demorar, só o botão fica indisponível.
 
 ### Alterado
 

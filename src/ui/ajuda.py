@@ -98,6 +98,10 @@ def _recursos():
         ("Exemplos", "menu com integrais prontas que preenchem o formulário"),
         ("Pré-visualização", "mostra a expressão em notação matemática ao digitar"),
         (
+            "Ver passo a passo",
+            "mostra as técnicas usadas na resolução (substituição, partes...)",
+        ),
+        (
             "Histórico",
             f"guarda os últimos {LIMITE_HISTORICO} cálculos; clique num item "
             "para preenchê-lo de novo",
