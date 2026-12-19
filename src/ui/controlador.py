@@ -10,15 +10,25 @@ from queue import Empty
 from src.ui.tarefas import (
     aviso_resultado,
     calcular_tarefa,
+    passos_tarefa,
     preparar_grafico_tarefa,
 )
 
 MENSAGEM_CANCELADO = "Cálculo cancelado."
+MENSAGEM_PASSOS_CANCELADO = "Passo a passo cancelado."
 
 
 class Controlador:
     def __init__(
-        self, raiz, formulario, acoes, resultado, grafico, despachante, historico=None
+        self,
+        raiz,
+        formulario,
+        acoes,
+        resultado,
+        grafico,
+        despachante,
+        historico=None,
+        abrir_passos=None,
     ):
         self._raiz = raiz
         self._formulario = formulario
@@ -27,16 +37,22 @@ class Controlador:
         self._grafico = grafico
         self._despachante = despachante
         self._historico = historico
+        self._abrir_passos = abrir_passos
+        self._passos = None
         self._texto_copia = None
         self._resultado_atual = None
         self._calculo_pendente = False
         self._grafico_pendente = False
+        self._passos_pendente = False
         self._encerrada = False
         self._agendamento = None
 
     def _atualizar_estado(self):
-        self._acoes.mostrar_progresso(self._calculo_pendente or self._grafico_pendente)
-        self._acoes.permitir_cancelar(self._calculo_pendente)
+        self._acoes.mostrar_progresso(
+            self._calculo_pendente or self._grafico_pendente or self._passos_pendente
+        )
+        self._acoes.permitir_cancelar(self._calculo_pendente or self._passos_pendente)
+        self._acoes.permitir_passos(self._passos is not None)
 
     def _agendar_respostas(self):
         if not self._encerrada and self._agendamento is None:
@@ -68,9 +84,33 @@ class Controlador:
         self._atualizar_estado()
         self._agendar_respostas()
 
+    def limpar_passos(self):
+        """Descarta o passo a passo, pronto ou em cálculo."""
+        self._despachante.invalidar("passos")
+        self._passos_pendente = False
+        self._passos = None
+        self._atualizar_estado()
+
+    def calcular_passos(self):
+        """Pede o passo a passo do resultado atual ao processo de cálculo."""
+        self.limpar_passos()
+        if self._resultado_atual is None:
+            return
+        self._despachante.enviar(
+            "passos", passos_tarefa, (self._resultado_atual,), em_processo=True
+        )
+        self._passos_pendente = True
+        self._atualizar_estado()
+        self._agendar_respostas()
+
+    def ver_passos(self):
+        if self._passos is not None and self._abrir_passos is not None:
+            self._abrir_passos(self._passos)
+
     def limpar_saida(self, *_argumentos):
         self._despachante.invalidar("calculo")
         self._calculo_pendente = False
+        self.limpar_passos()
         self._texto_copia = None
         self._resultado_atual = None
         self.limpar_grafico()
@@ -92,8 +132,16 @@ class Controlador:
         self._agendar_respostas()
 
     def cancelar(self):
-        """Encerra o cálculo em andamento; o processo dele é finalizado."""
+        """Encerra o cálculo em andamento; o processo dele é finalizado.
+
+        Se só o passo a passo está em cálculo, o resultado continua na tela e
+        apenas o botão Ver passo a passo fica indisponível.
+        """
         if not self._calculo_pendente:
+            if self._passos_pendente:
+                self.limpar_passos()
+                self._resultado.mostrar_mensagem(MENSAGEM_PASSOS_CANCELADO)
+                self._parar_consulta_se_ocioso()
             return
         self._despachante.invalidar("calculo")
         self._calculo_pendente = False
@@ -122,6 +170,12 @@ class Controlador:
             # então as entradas atuais são as que produziram este resultado.
             self._historico.registrar(*self._formulario.entradas(), self._texto_copia)
         self.atualizar_grafico()
+        self.calcular_passos()
+
+    def _receber_passos(self, resposta, erro):
+        # Falha ou tempo esgotado só deixam o botão indisponível.
+        self._passos_pendente = False
+        self._passos = resposta if erro is None and resposta else None
 
     def _receber_grafico(self, resposta, erro):
         self._grafico_pendente = False
@@ -146,6 +200,8 @@ class Controlador:
                 continue
             if tipo == "calculo":
                 self._receber_calculo(resposta, erro)
+            elif tipo == "passos":
+                self._receber_passos(resposta, erro)
             else:
                 self._receber_grafico(resposta, erro)
             self._atualizar_estado()
