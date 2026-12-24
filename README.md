@@ -4,7 +4,7 @@
 
 Calculadora de integrais em Python com interface gráfica. O projeto recebe uma expressão matemática em função de `x`, calcula sua integral com SymPy e apresenta o resultado e o gráfico da função informada.
 
-**Versão atual:** 0.2.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
+**Versão atual:** 0.3.0. As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
 
 ## 1. Objetivo e funcionalidades
 
@@ -14,19 +14,19 @@ O projeto tem finalidade acadêmica: facilitar a experimentação com integrais 
 - Calcula integrais definidas entre limites reais, inclusive quando a ordem dos limites é invertida, e integrais impróprias com limites infinitos (`∞`, `inf` ou `oo`).
 - Exibe o resultado em texto, permite copiá-lo e, quando possível, mostra a fórmula formatada. Na integral definida, mostra também o valor aproximado, como `8/3 ≈ 2,6667`.
 - Quando não há solução simbólica para uma integral definida, calcula um valor numérico aproximado.
-- Desenha a função original e, nas integrais definidas, destaca a região entre os limites.
+- Desenha a função original e, nas integrais indefinidas, também a primitiva F(x); nas integrais definidas, destaca a região entre os limites.
 - Mostra o passo a passo da resolução, com a técnica usada em cada passo (substituição, integração por partes, frações parciais e outras).
 - Informa erros de entrada, de domínio, de integrais divergentes (**A integral diverge.**) e de integrais indefinidas não resolvidas simbolicamente.
 
 ## 2. Download
 
-O aplicativo pronto para uso está na página da [release v0.2.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.2.0). Não é preciso instalar Python.
+O aplicativo pronto para uso está na página da [release v0.3.0](https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.3.0). Não é preciso instalar Python.
 
 | Sistema | Arquivo |
 |---|---|
-| macOS (Apple Silicon) | `calculadora-integrais-v0.2.0-macos-arm64.zip` |
-| Windows | `calculadora-integrais-v0.2.0-windows.zip` |
-| Linux | `calculadora-integrais-v0.2.0-linux.tar.gz` |
+| macOS (Apple Silicon) | `calculadora-integrais-v0.3.0-macos-arm64.zip` |
+| Windows | `calculadora-integrais-v0.3.0-windows.zip` |
+| Linux | `calculadora-integrais-v0.3.0-linux.tar.gz` |
 
 Baixe o arquivo do seu sistema, descompacte e abra o aplicativo. A primeira abertura pode levar alguns segundos a mais.
 

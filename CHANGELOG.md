@@ -6,6 +6,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-23
+
 ### Adicionado
 
 - Na integral definida com resultado exato, o valor aproximado com 5 algarismos significativos aparece junto, como `8/3 ≈ 2,6667`. Resultados inteiros ou já decimais não são repetidos.
@@ -72,7 +74,8 @@ Primeira versão pública da Calculadora de Integrais.
 - Algumas integrais não têm solução simbólica e são informadas como "não resolvidas".
 - Cálculos pesados podem demorar e ainda não podem ser cancelados.
 
-[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.2.0...HEAD
+[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0
