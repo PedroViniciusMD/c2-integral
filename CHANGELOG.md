@@ -6,6 +6,20 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-23
+
+### Adicionado
+
+- Na integral definida com resultado exato, o valor aproximado com 5 algarismos significativos aparece junto, como `8/3 ≈ 2,6667`. Resultados inteiros ou já decimais não são repetidos.
+- Integral definida sem solução simbólica passa a ser calculada por integração numérica, com o aviso "Sem solução simbólica. Valor numérico aproximado:". Se a integração não convergir, aparece uma mensagem de erro em vez de um número.
+- Na integral indefinida, o gráfico mostra também a primitiva F(x) (com C = 0) junto com f(x), em outra cor e com legenda. Quando F não pode ser desenhada, o gráfico mostra só f(x).
+- Integrais impróprias: os limites aceitam infinito como `∞`, `inf` ou `oo`, com sinal de menos opcional, como em ∫₁^∞ 1/x² dx = 1. Integrais divergentes mostram "A integral diverge.", a integração numérica também aceita limites infinitos e o gráfico mostra uma faixa finita com o aviso de que a área continua. O menu Exemplos e a janela Ajuda incluem o infinito.
+- Botão **Ver passo a passo**, que abre uma janela com as técnicas usadas na resolução (linearidade, regra da potência, substituição, integração por partes, frações parciais, identidades trigonométricas etc.) e a expressão de cada passo. Na integral definida, os passos terminam com F(b) − F(a). O passo a passo é calculado depois do resultado, respeita o **Cancelar** e o limite de 10 segundos, e, se falhar ou demorar, só o botão fica indisponível.
+
+### Alterado
+
+- Integrais definidas divergentes, como `1/x` de `-1` a `1`, mostram "A integral diverge." no lugar de "A integral é divergente ou tem resultado inválido.".
+
 ## [0.2.0] - 2026-12-18
 
 ### Adicionado
@@ -60,7 +74,8 @@ Primeira versão pública da Calculadora de Integrais.
 - Algumas integrais não têm solução simbólica e são informadas como "não resolvidas".
 - Cálculos pesados podem demorar e ainda não podem ser cancelados.
 
-[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.2.0...HEAD
+[Não lançado]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/PedroViniciusMD/c2-integral/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/PedroViniciusMD/c2-integral/releases/tag/v0.1.0

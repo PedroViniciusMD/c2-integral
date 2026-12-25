@@ -32,6 +32,18 @@ def test_funcoes_e_constantes_da_ajuda_sao_aceitas_pelo_parser():
         parse_limite(forma)
 
 
+def test_infinitos_da_ajuda_valem_nos_limites_e_nao_na_expressao():
+    import sympy as sp
+
+    formas = _sintaxes(ajuda.infinitos_aceitos())
+
+    assert formas == {"oo", "inf", "∞", "-oo", "-inf", "-∞"}
+    for forma in formas:
+        assert parse_limite(forma) in (sp.oo, -sp.oo)
+        with pytest.raises(ValueError, match="nos limites"):
+            parse_expressao(forma)
+
+
 def test_funcoes_listam_nome_em_portugues_e_nome_original():
     funcoes = dict(ajuda.funcoes_aceitas())
 
@@ -69,6 +81,9 @@ def test_funcao_nova_no_parser_aparece_mesmo_sem_descricao(monkeypatch):
         "Exemplos",
         "Pré-visualização",
         "Histórico",
+        "Infinito (só nos limites)",
+        "oo ou inf ou ∞",
+        "-oo ou -inf ou -∞",
     ],
 )
 def test_ajuda_explica_sintaxe_e_recursos(trecho):

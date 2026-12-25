@@ -45,6 +45,16 @@ _padroes_portugues = [
     for nome, traducao in nomes_em_portugues.items()
 ]
 
+# Infinito: "∞" e a palavra "inf" viram "oo", o nome do SymPy. A troca é feita
+# antes de validar_entrada_segura, porque "∞" não é um caractere permitido, e
+# "inf" só é trocado como palavra inteira (não dentro de "infinito" ou "xinf").
+INFINITO = "oo"
+_padrao_inf = re.compile(r"(?<![a-z_])inf(?![a-z0-9_])")
+
+MENSAGEM_INFINITO_NA_EXPRESSAO = (
+    "O infinito (oo, inf ou ∞) só pode ser usado nos limites, não na expressão."
+)
+
 # Só estes caracteres podem aparecer na entrada. Ficam de fora, entre outros,
 # "_", aspas, colchetes, chaves, ";", ":", "=", "%" e "@".
 _caracteres_permitidos = re.compile(r"[a-z0-9+\-*/^().,\s]*")
@@ -68,6 +78,8 @@ def normalizar_expressao(expressao: str) -> str:
     expressao = expressao.lower()
 
     expressao = expressao.replace("ˆ", "^")
+    expressao = expressao.replace("∞", INFINITO)
+    expressao = _padrao_inf.sub(INFINITO, expressao)
     for padrao, traducao in _padroes_portugues:
         expressao = padrao.sub(traducao, expressao)
 
@@ -78,11 +90,14 @@ def _nome_permitido(nome: str) -> bool:
     return nome in variaveis_permitidas or _nome_composto.fullmatch(nome) is not None
 
 
-def validar_entrada_segura(texto: str, mensagem_invalida: str) -> None:
+def validar_entrada_segura(
+    texto: str, mensagem_invalida: str, aceitar_infinito: bool = False
+) -> None:
     """Rejeita entradas que o parse_expr poderia executar como código Python.
 
     Recebe o texto já normalizado e aceita apenas caracteres matemáticos, os
     operadores de _operadores_permitidos e os nomes de variaveis_permitidas.
+    O nome ``oo`` (infinito) só é aceito com ``aceitar_infinito``, nos limites.
     O erro começa com mensagem_invalida, a mensagem genérica do campo.
     """
     if not _caracteres_permitidos.fullmatch(texto):
@@ -95,6 +110,10 @@ def validar_entrada_segura(texto: str, mensagem_invalida: str) -> None:
         raise ValueError(mensagem_invalida) from erro
 
     for token in tokens:
+        if token.type == tokenize.NAME and token.string == INFINITO:
+            if aceitar_infinito:
+                continue
+            raise ValueError(MENSAGEM_INFINITO_NA_EXPRESSAO)
         if token.type == tokenize.NAME and not _nome_permitido(token.string):
             raise ValueError(
                 f"{mensagem_invalida} Nome não reconhecido: {token.string}."
@@ -127,17 +146,22 @@ def parse_expressao(expressao: str):
 
 
 def parse_limite(limite: str):
-    """Converte o texto de um limite em uma expressão SymPy."""
+    """Converte o texto de um limite em uma expressão SymPy.
+
+    Além de números e constantes, aceita o infinito: ``oo``, ``inf`` ou ``∞``,
+    com sinal de menos opcional.
+    """
     limite = normalizar_expressao(limite)
 
     if not limite:
         raise ValueError("Limite inválido: informe um valor.")
 
-    validar_entrada_segura(limite, "Limite inválido.")
+    validar_entrada_segura(limite, "Limite inválido.", aceitar_infinito=True)
 
     constantes_permitidas = {
         nome: valor for nome, valor in variaveis_permitidas.items() if nome != "x"
     }
+    constantes_permitidas[INFINITO] = sp.oo
 
     try:
         return parse_expr(

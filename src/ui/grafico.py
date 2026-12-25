@@ -10,6 +10,17 @@ from sympy.calculus.util import continuous_domain, singularities
 from src.core.parser import parse_limite
 from src.core.validation import validar_limite
 
+COR_FUNCAO = "tab:blue"
+COR_PRIMITIVA = "tab:red"
+ROTULO_FUNCAO = "f(x)"
+ROTULO_PRIMITIVA = "F(x) (C = 0)"
+
+LARGURA_INFINITA = 10.0
+"""Largura da faixa mostrada para o lado infinito de uma integral imprópria."""
+
+AVISO_CONTINUA_DIREITA = "a área continua até +∞ →"
+AVISO_CONTINUA_ESQUERDA = "← a área continua até −∞"
+
 
 @dataclass(frozen=True)
 class DadosGrafico:
@@ -20,6 +31,9 @@ class DadosGrafico:
     trechos: tuple
     limites: tuple | None
     orientacao_invertida: bool
+    trechos_primitiva: tuple = ()
+    continua_esquerda: bool = False
+    continua_direita: bool = False
 
 
 def validar_faixa(esquerda_texto, direita_texto):
@@ -28,18 +42,40 @@ def validar_faixa(esquerda_texto, direita_texto):
     direita = parse_limite(direita_texto)
     validar_limite(esquerda)
     validar_limite(direita)
+    if esquerda.is_finite is not True or direita.is_finite is not True:
+        raise ValueError("A faixa do gráfico deve ter extremos finitos.")
     if (direita - esquerda).is_positive is not True:
         raise ValueError("O extremo esquerdo deve ser menor que o direito.")
     return esquerda, direita
 
 
 def faixa_definida(resultado):
-    """Enquadra os limites validados com uma margem horizontal."""
+    """Enquadra os limites validados com uma margem horizontal.
+
+    Um limite infinito é trocado por um ponto a ``LARGURA_INFINITA`` do outro
+    limite (ou de 0, se os dois forem infinitos); só o lado finito tem margem.
+    """
     esquerda, direita = _extremos_definidos(resultado)
+    infinito_esquerdo = esquerda == -np.inf
+    infinito_direito = direita == np.inf
+    if infinito_esquerdo and infinito_direito:
+        return -LARGURA_INFINITA, LARGURA_INFINITA
+    proporcao_margem = 0.1
+    if infinito_direito:
+        direita = esquerda + max(LARGURA_INFINITA, abs(esquerda))
+    elif infinito_esquerdo:
+        esquerda = direita - max(LARGURA_INFINITA, abs(direita))
+    if infinito_esquerdo or infinito_direito:
+        # Margem menor no lado finito: em ∫ de 1 a oo de 1/x^2, 10% chegaria
+        # ao polo em x = 0 e achataria a curva.
+        proporcao_margem = 0.05
     if not np.isfinite([esquerda, direita]).all():
         raise ValueError("Os limites não cabem na faixa do gráfico.")
-    margem = (direita - esquerda) * 0.1 if esquerda != direita else 1.0
-    return esquerda - margem, direita + margem
+    margem = (direita - esquerda) * proporcao_margem if esquerda != direita else 1.0
+    return (
+        esquerda if infinito_esquerdo else esquerda - margem,
+        direita if infinito_direito else direita + margem,
+    )
 
 
 def _extremos_definidos(resultado):
@@ -144,27 +180,13 @@ def _trechos_numericos(funcao, pontos, sondar_polos=False):
     return trechos
 
 
-def preparar_dados_grafico(resultado, faixa=None):
-    """Amostra a função original sem criar recursos Matplotlib."""
-    if faixa is None:
-        faixa = faixa_definida(resultado)
-    esquerda, direita = map(float, faixa)
-    if not np.isfinite([esquerda, direita]).all() or esquerda >= direita:
-        raise ValueError("A faixa do gráfico deve ser finita e crescente.")
-
-    intervalos, analise_completa = _intervalos_continuos(
-        resultado.expressao, esquerda, direita
-    )
-    malhas = [np.linspace(esquerda, direita, 401)]
-    limites = None
-    if resultado.limite_inferior is not None:
-        limites = _extremos_definidos(resultado)
-        if limites[0] < limites[1]:
-            malhas.append(np.linspace(*limites, 401))
+def _trechos_da_expressao(expressao, esquerda, direita, malhas_extras=()):
+    intervalos, analise_completa = _intervalos_continuos(expressao, esquerda, direita)
+    malhas = [np.linspace(esquerda, direita, 401), *malhas_extras]
     for intervalo in intervalos:
         malhas.append(np.linspace(float(intervalo.start), float(intervalo.end), 401))
     malha = np.unique(np.concatenate(malhas))
-    funcao = sp.lambdify(sp.Symbol("x"), resultado.expressao, modules="numpy")
+    funcao = sp.lambdify(sp.Symbol("x"), expressao, modules="numpy")
     trechos = []
     for intervalo in intervalos:
         inicio, fim = float(intervalo.start), float(intervalo.end)
@@ -174,8 +196,50 @@ def preparar_dados_grafico(resultado, faixa=None):
         trechos.extend(
             _trechos_numericos(funcao, malha[dentro], sondar_polos=not analise_completa)
         )
-    if not any(len(pontos) for pontos, _valores in trechos):
+    return [(pontos, valores) for pontos, valores in trechos if len(pontos)]
+
+
+def _trechos_primitiva(primitiva, esquerda, direita):
+    """Amostra F(x) com C = 0; sem amostras válidas, o gráfico fica só com f."""
+    if primitiva.has(sp.Integral):
+        return ()
+    try:
+        return tuple(_trechos_da_expressao(primitiva, esquerda, direita))
+    except Exception:  # noqa: BLE001 - F é opcional e não pode quebrar o gráfico
+        return ()
+
+
+def preparar_dados_grafico(resultado, faixa=None):
+    """Amostra f(x), e F(x) na indefinida, sem criar recursos Matplotlib."""
+    if faixa is None:
+        faixa = faixa_definida(resultado)
+    esquerda, direita = map(float, faixa)
+    if not np.isfinite([esquerda, direita]).all() or esquerda >= direita:
+        raise ValueError("A faixa do gráfico deve ser finita e crescente.")
+
+    malhas_extras = []
+    limites = None
+    continua_esquerda = continua_direita = False
+    if resultado.limite_inferior is not None:
+        limite_esquerdo, limite_direito = _extremos_definidos(resultado)
+        # O lado infinito é cortado na borda da faixa; a figura avisa que a
+        # área continua além dela.
+        continua_esquerda = limite_esquerdo == -np.inf
+        continua_direita = limite_direito == np.inf
+        limites = (
+            max(limite_esquerdo, esquerda) if continua_esquerda else limite_esquerdo,
+            min(limite_direito, direita) if continua_direita else limite_direito,
+        )
+        if limites[0] < limites[1]:
+            malhas_extras.append(np.linspace(*limites, 401))
+    trechos = _trechos_da_expressao(
+        resultado.expressao, esquerda, direita, malhas_extras
+    )
+    if not trechos:
         raise ValueError("Não há valores reais finitos nessa faixa.")
+    trechos_primitiva = ()
+    if resultado.limite_inferior is None:
+        trechos_primitiva = _trechos_primitiva(resultado.resultado, esquerda, direita)
     return DadosGrafico(
         esquerda,
         direita,
@@ -183,6 +247,9 @@ def preparar_dados_grafico(resultado, faixa=None):
         limites,
         resultado.limite_inferior is not None
         and resultado.limite_inferior > resultado.limite_superior,
+        trechos_primitiva,
+        continua_esquerda,
+        continua_direita,
     )
 
 
@@ -192,8 +259,26 @@ def montar_figura(dados):
     try:
         eixo = figura.add_subplot(111)
         trechos = dados.trechos
-        for pontos, valores in trechos:
-            eixo.plot(pontos, valores)
+        com_primitiva = bool(dados.trechos_primitiva)
+        for indice, (pontos, valores) in enumerate(trechos):
+            if com_primitiva:
+                eixo.plot(
+                    pontos,
+                    valores,
+                    color=COR_FUNCAO,
+                    label=ROTULO_FUNCAO if indice == 0 else "_nolegend_",
+                    gid="f",
+                )
+            else:
+                eixo.plot(pontos, valores, gid="f")
+        for indice, (pontos, valores) in enumerate(dados.trechos_primitiva):
+            eixo.plot(
+                pontos,
+                valores,
+                color=COR_PRIMITIVA,
+                label=ROTULO_PRIMITIVA if indice == 0 else "_nolegend_",
+                gid="F",
+            )
         eixo.set_xlim(dados.esquerda, dados.direita)
         limites = dados.limites
         if limites is not None:
@@ -235,10 +320,30 @@ def montar_figura(dados):
                         color="dimgray",
                         va="bottom",
                     )
+            for continua, x_texto, alinhamento, aviso in (
+                (dados.continua_esquerda, 0.02, "left", AVISO_CONTINUA_ESQUERDA),
+                (dados.continua_direita, 0.98, "right", AVISO_CONTINUA_DIREITA),
+            ):
+                if continua:
+                    eixo.text(
+                        x_texto,
+                        0.97,
+                        aviso,
+                        transform=eixo.transAxes,
+                        fontsize=8,
+                        color="dimgray",
+                        ha=alinhamento,
+                        va="top",
+                        gid="area_continua",
+                    )
             if dados.orientacao_invertida:
                 eixo.set_title("Integração: direita para a esquerda", fontsize=10)
         eixo.set_xlabel("x")
-        eixo.set_ylabel("f(x)")
+        if com_primitiva:
+            eixo.set_ylabel("y")
+            eixo.legend(loc="best", fontsize=8)
+        else:
+            eixo.set_ylabel("f(x)")
         eixo.grid(True)
         figura.tight_layout()
         return figura

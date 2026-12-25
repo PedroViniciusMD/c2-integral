@@ -44,8 +44,11 @@ class PainelResultado:
         self.mensagem_geral = tk.Label(saida, name="mensagem_geral", text="", fg="red")
         self.mensagem_geral.grid(row=1, column=0, sticky="w")
         tk.Label(saida, text="Resultado").grid(row=2, column=0, sticky="w")
+        self._aviso = tk.Label(saida, name="aviso_resultado", text="")
+        self._aviso.grid(row=3, column=0, sticky="w")
+        self._aviso.grid_remove()
         self._area = tk.Frame(saida)
-        self._area.grid(row=3, column=0, sticky="ew")
+        self._area.grid(row=4, column=0, sticky="ew")
         self._area.columnconfigure(0, weight=1)
         self._texto = tk.Text(
             self._area,
@@ -80,8 +83,20 @@ class PainelResultado:
             self._texto.grid_remove()
             self._barra.grid_remove()
 
-    def mostrar(self, texto, formula):
-        """Mostra o texto e, se possível, a fórmula; se ela falhar, fica o texto."""
+    def _atualizar_aviso(self, aviso):
+        self._aviso.config(text=aviso or "")
+        if aviso:
+            self._aviso.grid()
+        else:
+            self._aviso.grid_remove()
+
+    def mostrar(self, texto, formula, aviso=None):
+        """Mostra o texto e, se possível, a fórmula; se ela falhar, fica o texto.
+
+        ``aviso`` aparece acima do resultado, por exemplo quando o valor é só
+        numérico.
+        """
+        self._atualizar_aviso(aviso)
         self._atualizar_texto(texto)
         if formula is not None:
             try:
@@ -102,5 +117,6 @@ class PainelResultado:
                 if figura is not None:
                     figura.clear()
                 self._visualizacao = None
+        self._atualizar_aviso(None)
         self._atualizar_texto("")
         self.mensagem_geral.config(text="")

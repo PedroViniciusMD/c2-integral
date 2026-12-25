@@ -291,3 +291,74 @@ def test_entradas_validas_continuam_aceitas(entrada, esperado):
 )
 def test_limites_validos_continuam_aceitos(entrada, esperado):
     assert parse_limite(entrada) == esperado
+
+
+# Infinito ---------------------------------
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("∞", "oo"),
+        ("-∞", "-oo"),
+        ("inf", "oo"),
+        ("-INF", "-oo"),
+        ("oo", "oo"),
+        ("- ∞", "- oo"),
+    ],
+)
+def test_normalizar_converte_infinito_para_oo(entrada, esperado):
+    assert normalizar_expressao(entrada) == esperado
+
+
+@pytest.mark.parametrize("entrada", ["infinito", "xinf", "inf2", "sinf"])
+def test_normalizar_nao_troca_inf_dentro_de_outro_nome(entrada):
+    assert normalizar_expressao(entrada) == entrada
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("oo", sp.oo),
+        ("inf", sp.oo),
+        ("∞", sp.oo),
+        ("-oo", -sp.oo),
+        ("-inf", -sp.oo),
+        ("-∞", -sp.oo),
+        (" - ∞ ", -sp.oo),
+        ("INF", sp.oo),
+    ],
+)
+def test_limite_aceita_infinito(entrada, esperado):
+    assert parse_limite(entrada) == esperado
+
+
+def test_simbolo_infinito_passa_pela_validacao_segura_so_depois_de_convertido():
+    with pytest.raises(ValueError, match="Caractere não permitido"):
+        parser.validar_entrada_segura("∞", "Limite inválido.", aceitar_infinito=True)
+    parser.validar_entrada_segura(
+        normalizar_expressao("∞"), "Limite inválido.", aceitar_infinito=True
+    )
+
+
+@pytest.mark.parametrize("entrada", ["zoo", "nan", "infinito", "xinf", "oo_"])
+def test_limite_rejeita_outros_nomes_de_infinito(entrada):
+    with pytest.raises(ValueError, match="Limite inválido"):
+        parse_limite(entrada)
+
+
+@pytest.mark.parametrize("entrada", ["oo", "inf", "∞", "x + oo", "1/inf", "2∞", "-∞*x"])
+def test_expressao_rejeita_infinito_com_mensagem_clara(entrada):
+    with pytest.raises(ValueError) as erro:
+        parse_expressao(entrada)
+
+    assert str(erro.value) == parser.MENSAGEM_INFINITO_NA_EXPRESSAO
+    assert "só pode ser usado nos limites" in str(erro.value)
+
+
+def test_expressao_com_infinito_nao_chega_ao_parse_expr(monkeypatch):
+    def parse_expr_proibido(*_argumentos, **_opcoes):
+        raise AssertionError("A expressão com infinito chegou ao parse_expr")
+
+    monkeypatch.setattr(parser, "parse_expr", parse_expr_proibido)
+
+    with pytest.raises(ValueError, match="nos limites"):
+        parse_expressao("x*∞")
