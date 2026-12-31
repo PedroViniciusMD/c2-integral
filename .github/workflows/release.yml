@@ -156,8 +156,13 @@ jobs:
         if: runner.os != 'Linux'
         run: python -m pytest -q
 
+      # O Matplotlib importa o backend SVG só ao salvar em .svg, e o hook do
+      # PyInstaller coleta apenas o backend padrão; sem o --hidden-import,
+      # "Salvar gráfico…" em SVG falharia no executável.
       - name: Gerar o executável
-        run: pyinstaller --noconfirm --windowed --name "Calculadora de Integrais" main.py
+        run: >-
+          pyinstaller --noconfirm --windowed --name "Calculadora de Integrais"
+          --hidden-import matplotlib.backends.backend_svg main.py
 
       - name: Compactar (macOS)
         if: runner.os == 'macOS'
