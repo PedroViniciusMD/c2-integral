@@ -1,8 +1,18 @@
-"""Área do gráfico: faixa de x, botão de atualizar e a figura embutida."""
+"""Área do gráfico: faixa de x, botões de atualizar e salvar e a figura."""
 
 import tkinter as tk
+from tkinter import filedialog, messagebox
 
-from src.ui.grafico import montar_figura
+from src.ui.grafico import (
+    EXTENSAO_PADRAO_GRAFICO,
+    NOME_ARQUIVO_GRAFICO,
+    TIPOS_ARQUIVO_GRAFICO,
+    mensagem_erro_salvar,
+    montar_figura,
+    salvar_figura,
+)
+
+TITULO_SALVAR = "Salvar gráfico"
 
 
 def incorporar_grafico(area, figura):
@@ -33,6 +43,7 @@ class PainelGrafico:
     """Ocupa a linha 5 do conteúdo da janela, a que cresce com ela."""
 
     def __init__(self, conteudo, raiz):
+        self._raiz = raiz
         self.esquerda = tk.StringVar(master=raiz, value="-10")
         self.direita = tk.StringVar(master=raiz, value="10")
 
@@ -42,8 +53,10 @@ class PainelGrafico:
         quadro.rowconfigure(3, weight=1)
         tk.Label(quadro, text="Gráfico").grid(row=0, column=0, sticky="w")
 
-        self._campos_faixa = tk.Frame(quadro)
-        self._campos_faixa.grid(row=1, column=0, sticky="ew")
+        linha = tk.Frame(quadro)
+        linha.grid(row=1, column=0, sticky="w")
+        self._campos_faixa = tk.Frame(linha)
+        self._campos_faixa.grid(row=0, column=0, sticky="w")
         tk.Label(self._campos_faixa, text="Faixa de x").grid(
             row=0, column=0, sticky="w"
         )
@@ -68,6 +81,11 @@ class PainelGrafico:
         self._area.rowconfigure(0, weight=1)
         self.botao_atualizar = tk.Button(self._campos_faixa, text="Atualizar gráfico")
         self.botao_atualizar.grid(row=0, column=4)
+        # Fica fora da faixa de x para continuar visível na integral definida.
+        self.botao_salvar = tk.Button(
+            linha, text="Salvar gráfico…", state="disabled", command=self.salvar
+        )
+        self.botao_salvar.grid(row=0, column=1, padx=(8, 0))
 
         self._figura = None
         self._widget = None
@@ -90,17 +108,44 @@ class PainelGrafico:
             widget = incorporar_grafico(self._area, figura)
             self._figura = figura
             self._widget = widget
+            self._permitir_salvar(True)
         except Exception:  # noqa: BLE001 - erro exibido na tela
             if figura is not None:
                 figura.clear()
+            self._permitir_salvar(False)
             self._erro.config(text="Não foi possível mostrar o gráfico.")
 
     def mostrar_erro(self, mensagem):
+        self._permitir_salvar(False)
         texto = "Não foi possível mostrar o gráfico"
         self._erro.config(text=f"{texto}: {mensagem}" if mensagem else f"{texto}.")
 
+    def _permitir_salvar(self, permitido):
+        self.botao_salvar.config(state="normal" if permitido else "disabled")
+
+    def salvar(self):
+        """Pergunta onde salvar e grava a figura atual em PNG ou SVG."""
+        if self._figura is None:
+            return
+        caminho = filedialog.asksaveasfilename(
+            parent=self._raiz,
+            title=TITULO_SALVAR,
+            initialfile=NOME_ARQUIVO_GRAFICO,
+            defaultextension=EXTENSAO_PADRAO_GRAFICO,
+            filetypes=TIPOS_ARQUIVO_GRAFICO,
+        )
+        if not caminho:
+            return
+        try:
+            salvar_figura(self._figura, caminho)
+        except (OSError, ValueError) as erro:
+            messagebox.showerror(
+                TITULO_SALVAR, mensagem_erro_salvar(caminho, erro), parent=self._raiz
+            )
+
     def limpar(self):
         """Remove o gráfico e descarta a figura."""
+        self._permitir_salvar(False)
         if self._widget is not None:
             try:
                 self._widget.destroy()

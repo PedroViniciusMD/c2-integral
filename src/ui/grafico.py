@@ -1,6 +1,7 @@
 """Prepara a visualização numérica da função de uma integral."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import sympy as sp
@@ -20,6 +21,12 @@ LARGURA_INFINITA = 10.0
 
 AVISO_CONTINUA_DIREITA = "a área continua até +∞ →"
 AVISO_CONTINUA_ESQUERDA = "← a área continua até −∞"
+
+NOME_ARQUIVO_GRAFICO = "grafico-integral.png"
+EXTENSAO_PADRAO_GRAFICO = ".png"
+TIPOS_ARQUIVO_GRAFICO = (("Imagem PNG", "*.png"), ("Imagem SVG", "*.svg"))
+FORMATOS_GRAFICO = {".png": "png", ".svg": "svg"}
+DPI_PNG = 150
 
 
 @dataclass(frozen=True)
@@ -355,3 +362,26 @@ def montar_figura(dados):
 def criar_figura(resultado, faixa=None):
     """Desenha a função original sem depender de Tkinter."""
     return montar_figura(preparar_dados_grafico(resultado, faixa))
+
+
+def salvar_figura(figura, caminho):
+    """Grava ``figura`` em PNG ou SVG, conforme a extensão de ``caminho``.
+
+    Extensão desconhecida gera ``ValueError``; falhas de gravação (permissão,
+    disco cheio) chegam como ``OSError``.
+    """
+    formato = FORMATOS_GRAFICO.get(Path(caminho).suffix.lower())
+    if formato is None:
+        raise ValueError("Formato não suportado. Use um arquivo .png ou .svg.")
+    opcoes = {"format": formato, "bbox_inches": "tight"}
+    if formato == "png":
+        opcoes["dpi"] = DPI_PNG
+    figura.savefig(caminho, **opcoes)
+
+
+def mensagem_erro_salvar(caminho, erro):
+    """Texto mostrado ao usuário quando o gráfico não pôde ser salvo."""
+    if isinstance(erro, ValueError):
+        return str(erro)
+    motivo = getattr(erro, "strerror", None) or str(erro) or type(erro).__name__
+    return f"Não foi possível salvar o gráfico em {caminho}: {motivo}."
