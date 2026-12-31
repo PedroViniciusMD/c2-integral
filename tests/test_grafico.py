@@ -677,3 +677,80 @@ def test_limites_finitos_nao_avisam_continuacao():
 def test_faixa_da_indefinida_nao_aceita_infinito(esquerda, direita):
     with pytest.raises(ValueError, match="finitos"):
         validar_faixa(esquerda, direita)
+
+
+def _figura_de_x_ao_quadrado():
+    x = sp.Symbol("x")
+    return criar_figura(ResultadoIntegral(x**2, x**3 / 3), (-2, 2))
+
+
+def test_salvar_figura_em_png_grava_imagem_com_150_dpi(tmp_path):
+    from src.ui.grafico import salvar_figura
+
+    figura = _figura_de_x_ao_quadrado()
+    caminho = tmp_path / "grafico.png"
+    pequeno = tmp_path / "pequeno.png"
+
+    salvar_figura(figura, caminho)
+    figura.savefig(pequeno, format="png", dpi=50, bbox_inches="tight")
+
+    conteudo = caminho.read_bytes()
+    assert conteudo.startswith(b"\x89PNG\r\n\x1a\n")
+    largura = int.from_bytes(conteudo[16:20], "big")
+    largura_pequena = int.from_bytes(pequeno.read_bytes()[16:20], "big")
+    assert largura == pytest.approx(3 * largura_pequena, rel=0.05)
+    figura.clear()
+
+
+def test_salvar_figura_em_svg_grava_xml_com_a_curva(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    from src.ui.grafico import salvar_figura
+
+    figura = _figura_de_x_ao_quadrado()
+    caminho = tmp_path / "grafico.SVG"
+
+    salvar_figura(figura, str(caminho))
+
+    raiz = ET.parse(caminho).getroot()
+    assert raiz.tag == "{http://www.w3.org/2000/svg}svg"
+    assert raiz.find(".//{http://www.w3.org/2000/svg}g[@id='f']") is not None
+    figura.clear()
+
+
+@pytest.mark.parametrize("nome", ["grafico.jpg", "grafico.pdf", "grafico"])
+def test_salvar_figura_rejeita_extensao_desconhecida(tmp_path, nome):
+    from src.ui.grafico import mensagem_erro_salvar, salvar_figura
+
+    figura = _figura_de_x_ao_quadrado()
+    caminho = tmp_path / nome
+
+    with pytest.raises(ValueError, match=r"\.png ou \.svg") as erro:
+        salvar_figura(figura, caminho)
+
+    assert not caminho.exists()
+    assert mensagem_erro_salvar(caminho, erro.value) == str(erro.value)
+    figura.clear()
+
+
+def test_salvar_figura_propaga_erro_de_gravacao(tmp_path):
+    from src.ui.grafico import mensagem_erro_salvar, salvar_figura
+
+    figura = _figura_de_x_ao_quadrado()
+    caminho = tmp_path / "pasta-que-nao-existe" / "grafico.png"
+
+    with pytest.raises(OSError) as erro:
+        salvar_figura(figura, caminho)
+
+    mensagem = mensagem_erro_salvar(caminho, erro.value)
+    assert mensagem.startswith(f"Não foi possível salvar o gráfico em {caminho}: ")
+    assert erro.value.strerror in mensagem
+    figura.clear()
+
+
+def test_mensagem_de_erro_de_gravacao_sem_strerror():
+    from src.ui.grafico import mensagem_erro_salvar
+
+    assert mensagem_erro_salvar("g.png", PermissionError()) == (
+        "Não foi possível salvar o gráfico em g.png: PermissionError."
+    )

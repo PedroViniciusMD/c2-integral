@@ -132,6 +132,12 @@ O passo a passo vem do SymPy, que pode chegar à primitiva por um caminho difere
 
 O passo a passo é calculado logo depois do resultado, enquanto a calculadora ainda mostra **Calculando...**. Ele também respeita o botão **Cancelar** (aparece **Passo a passo cancelado.**) e o limite de 10 segundos. Se for cancelado, demorar demais ou falhar, o resultado continua na tela e só o botão **Ver passo a passo** fica indisponível. A janela fecha com **Esc**, com o botão **Fechar** ou pelo X.
 
+### Salvar o gráfico
+
+Com o gráfico na tela, o botão **Salvar gráfico…**, ao lado de **Atualizar gráfico**, abre a janela de salvar arquivo com o nome sugerido `grafico-integral.png`. Escolha o tipo **Imagem PNG** (imagem com 150 dpi) ou **Imagem SVG** (vetorial, boa para trabalhos e slides); o formato segue a extensão do nome do arquivo, e sem extensão o gráfico é salvo em PNG. Na integral definida, em que a faixa de x não aparece, o botão fica sozinho acima do gráfico.
+
+O botão fica desabilitado enquanto não há gráfico: antes do primeiro cálculo, durante um novo cálculo, depois de editar a expressão, os limites ou a faixa e quando o gráfico não pode ser mostrado. Fechar a janela de salvar sem confirmar não grava nada. Se o arquivo não puder ser gravado (pasta sem permissão, disco cheio) ou a extensão não for `.png` nem `.svg`, aparece uma mensagem de erro e a calculadora continua aberta.
+
 ### Pré-visualização da expressão
 
 Enquanto você digita no campo **Expressão**, a calculadora mostra logo abaixo dele a expressão em notação matemática. Por exemplo, `1/raiz(x)` aparece como a fração 1 sobre √x. A prévia é atualizada quando você para de digitar por um instante, e também quando um exemplo do menu **Exemplos** preenche o campo.

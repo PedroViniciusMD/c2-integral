@@ -2702,3 +2702,166 @@ def test_widget_do_passo_a_passo_nao_corta_a_figura():
         assert largura > 200
     finally:
         raiz.destroy()
+
+
+@pytest.fixture
+def dialogo_salvar(monkeypatch):
+    """Simula o diálogo de salvar e a caixa de erro do Tkinter."""
+    from src.ui import painel_grafico
+
+    estado = SimpleNamespace(resposta="", pedidos=[], erros=[])
+
+    def perguntar(**opcoes):
+        estado.pedidos.append(opcoes)
+        return estado.resposta
+
+    monkeypatch.setattr(painel_grafico.filedialog, "asksaveasfilename", perguntar)
+    monkeypatch.setattr(
+        painel_grafico.messagebox,
+        "showerror",
+        lambda titulo, mensagem, **_opcoes: estado.erros.append((titulo, mensagem)),
+    )
+    return estado
+
+
+def _calcular_com_grafico(janela, monkeypatch, expressao="x^2"):
+    from src.ui import painel_grafico, painel_resultado
+
+    figuras = []
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
+        lambda _area, figura: figuras.append(figura) or WidgetFalso(),
+    )
+    entrada_do_campo(janela, "Expressão").insert(0, expressao)
+    botao(janela, "Calcular").invoke()
+    return figuras
+
+
+def test_salvar_grafico_fica_desabilitado_sem_grafico(janela_sem_tela, monkeypatch):
+    salvar = botao(janela_sem_tela, "Salvar gráfico…")
+    assert salvar.opcoes["state"] == "disabled"
+
+    _calcular_com_grafico(janela_sem_tela, monkeypatch)
+    assert salvar.opcoes["state"] == "normal"
+
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x")
+    assert salvar.opcoes["state"] == "disabled"
+
+
+def test_salvar_grafico_fica_desabilitado_quando_o_grafico_falha(
+    janela_sem_tela, monkeypatch
+):
+    salvar = botao(janela_sem_tela, "Salvar gráfico…")
+    _calcular_com_grafico(janela_sem_tela, monkeypatch)
+
+    encontrar_nome(janela_sem_tela, "faixa_direita").insert(0, "-20")
+    assert salvar.opcoes["state"] == "disabled"
+    botao(janela_sem_tela, "Atualizar gráfico").invoke()
+
+    assert encontrar_nome(janela_sem_tela, "erro_faixa").opcoes["text"]
+    assert salvar.opcoes["state"] == "disabled"
+
+
+def test_salvar_grafico_desabilitado_se_o_canvas_falhar(janela_sem_tela, monkeypatch):
+    from src.ui import painel_grafico, painel_resultado
+
+    monkeypatch.setattr(
+        painel_resultado, "renderizar_formula", lambda *_: WidgetFalso()
+    )
+    monkeypatch.setattr(
+        painel_grafico,
+        "incorporar_grafico",
+        lambda *_: (_ for _ in ()).throw(RuntimeError("canvas falhou")),
+    )
+    entrada_do_campo(janela_sem_tela, "Expressão").insert(0, "x^2")
+    botao(janela_sem_tela, "Calcular").invoke()
+
+    assert botao(janela_sem_tela, "Salvar gráfico…").opcoes["state"] == "disabled"
+
+
+def test_salvar_grafico_continua_visivel_na_integral_definida(
+    janela_sem_tela, monkeypatch
+):
+    encontrar_texto(janela_sem_tela, "Definida").invoke()
+    entrada_do_campo(janela_sem_tela, "Limite inferior").insert(0, "0")
+    entrada_do_campo(janela_sem_tela, "Limite superior").insert(0, "2")
+    _calcular_com_grafico(janela_sem_tela, monkeypatch)
+
+    salvar = botao(janela_sem_tela, "Salvar gráfico…")
+    assert not visivel(botao(janela_sem_tela, "Atualizar gráfico"))
+    assert visivel(salvar)
+    assert salvar.opcoes["state"] == "normal"
+
+
+def test_salvar_grafico_cancelado_nao_grava_nada(
+    janela_sem_tela, monkeypatch, dialogo_salvar
+):
+    from src.ui import painel_grafico
+
+    gravados = []
+    monkeypatch.setattr(
+        painel_grafico, "salvar_figura", lambda *argumentos: gravados.append(argumentos)
+    )
+    _calcular_com_grafico(janela_sem_tela, monkeypatch)
+
+    for resposta in ("", ()):
+        dialogo_salvar.resposta = resposta
+        botao(janela_sem_tela, "Salvar gráfico…").invoke()
+
+    assert len(dialogo_salvar.pedidos) == 2
+    assert gravados == []
+    assert dialogo_salvar.erros == []
+
+
+def test_salvar_grafico_abre_dialogo_e_grava_a_figura_atual(
+    janela_sem_tela, monkeypatch, dialogo_salvar, tmp_path
+):
+    figuras = _calcular_com_grafico(janela_sem_tela, monkeypatch)
+    destino = tmp_path / "meu-grafico.svg"
+    dialogo_salvar.resposta = str(destino)
+
+    botao(janela_sem_tela, "Salvar gráfico…").invoke()
+
+    (pedido,) = dialogo_salvar.pedidos
+    assert pedido["initialfile"] == "grafico-integral.png"
+    assert pedido["defaultextension"] == ".png"
+    assert [padrao for _nome, padrao in pedido["filetypes"]] == ["*.png", "*.svg"]
+    assert pedido["parent"] is janela_sem_tela
+    assert b"<svg" in destino.read_bytes()
+    assert figuras[-1].axes
+    assert dialogo_salvar.erros == []
+
+
+def test_erro_ao_salvar_grafico_mostra_mensagem_sem_fechar(
+    janela_sem_tela, monkeypatch, dialogo_salvar, tmp_path
+):
+    _calcular_com_grafico(janela_sem_tela, monkeypatch)
+    destino = tmp_path / "sem-pasta" / "grafico.png"
+    dialogo_salvar.resposta = str(destino)
+
+    botao(janela_sem_tela, "Salvar gráfico…").invoke()
+
+    ((titulo, mensagem),) = dialogo_salvar.erros
+    assert titulo == "Salvar gráfico"
+    assert mensagem.startswith(f"Não foi possível salvar o gráfico em {destino}: ")
+    assert not getattr(janela_sem_tela, "destruido", False)
+    assert botao(janela_sem_tela, "Salvar gráfico…").opcoes["state"] == "normal"
+
+
+def test_salvar_grafico_com_extensao_desconhecida_mostra_mensagem(
+    janela_sem_tela, monkeypatch, dialogo_salvar, tmp_path
+):
+    _calcular_com_grafico(janela_sem_tela, monkeypatch)
+    destino = tmp_path / "grafico.jpg"
+    dialogo_salvar.resposta = str(destino)
+
+    botao(janela_sem_tela, "Salvar gráfico…").invoke()
+
+    assert dialogo_salvar.erros == [
+        ("Salvar gráfico", "Formato não suportado. Use um arquivo .png ou .svg.")
+    ]
+    assert not destino.exists()
