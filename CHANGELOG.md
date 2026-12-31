@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Botão **Salvar gráfico…**, ao lado de **Atualizar gráfico**, que grava o gráfico atual em PNG (150 dpi) ou SVG. Fica desabilitado enquanto não há gráfico, e falhas de gravação aparecem numa mensagem de erro, sem fechar a calculadora.
+
 ## [0.3.0] - 2026-12-23
 
 ### Adicionado
